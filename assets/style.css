@@ -1,0 +1,582 @@
+/* ==========================================================================
+   Newton-Raphson ROC Viewer — stylesheet
+   Aesthetic: editorial / scientific publication
+   Inspired by Distill.pub, NYT explainers
+   ========================================================================== */
+
+/* -- Fonts ----------------------------------------------------------------- */
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+/* -- Design tokens --------------------------------------------------------- */
+:root {
+  /* Color: warm off-white paper, deep ink, single accent */
+  --bg:           #fbfaf7;
+  --bg-card:     #ffffff;
+  --bg-soft:     #f4f2ec;
+  --ink:         #1c1c1c;
+  --ink-soft:    #4a4a4a;
+  --ink-muted:   #7a7a7a;
+  --rule:        #e2ddd1;
+  --rule-soft:   #ece7da;
+
+  /* Accent: deep aubergine pulled from the colorscale */
+  --accent:        #4B0082;
+  --accent-warm:   #F26419;
+  --accent-soft:   #f3eef7;
+
+  /* Typography */
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-body:    'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:    'JetBrains Mono', 'SF Mono', Menlo, monospace;
+
+  /* Spacing scale (8px base) */
+  --s-1:  0.25rem;
+  --s-2:  0.5rem;
+  --s-3:  0.75rem;
+  --s-4:  1rem;
+  --s-5:  1.5rem;
+  --s-6:  2rem;
+  --s-7:  3rem;
+  --s-8:  4rem;
+
+  /* Radii & shadows */
+  --radius-sm:  6px;
+  --radius:     10px;
+  --radius-lg:  14px;
+  --shadow-sm:  0 1px 2px rgba(28, 28, 28, 0.04);
+  --shadow:     0 4px 16px rgba(28, 28, 28, 0.06);
+  --shadow-lg:  0 12px 32px rgba(28, 28, 28, 0.08);
+
+  /* Layout */
+  --col-left:   300px;
+  --col-roc:    1000px;
+  --page-max:   1400px;
+  --reading-w:  720px;  /* article-style narrow column for prose */
+}
+
+/* -- Reset & base ---------------------------------------------------------- */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.65;
+  font-feature-settings: 'kern', 'liga', 'calt';
+}
+
+/* -- Page shell ------------------------------------------------------------ */
+.page {
+  background: var(--bg);
+  min-height: 100vh;
+  /* subtle paper texture via radial gradients */
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(75, 0, 130, 0.015), transparent 50%),
+    radial-gradient(circle at 80% 80%, rgba(242, 100, 25, 0.015), transparent 50%);
+}
+
+.container {
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding-bottom: var(--s-8);
+}
+
+/* -- Header ---------------------------------------------------------------- */
+.header {
+  padding: var(--s-7) var(--s-6) var(--s-5) var(--s-6);
+  border-bottom: 1px solid var(--rule);
+  position: relative;
+}
+
+.header::before {
+  /* small editorial mark — kicker rule */
+  content: 'POWER FLOW · INTERACTIVE EXPLAINER';
+  display: block;
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: var(--accent);
+  margin-bottom: var(--s-4);
+}
+
+.header h1 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(1.8rem, 3.2vw, 2.6rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  margin: 0 0 var(--s-3) 0;
+  color: var(--ink);
+  font-variation-settings: 'opsz' 96;
+}
+
+.header .subtitle {
+  font-size: 1.05rem;
+  color: var(--ink-soft);
+  max-width: var(--reading-w);
+  margin: 0;
+  line-height: 1.55;
+}
+
+/* -- Section wrappers ------------------------------------------------------ */
+.section {
+  padding: var(--s-7) var(--s-6) var(--s-6) var(--s-6);
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.section:last-of-type {
+  border-bottom: none;
+}
+
+.section-label {
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: var(--s-4);
+}
+
+/* -- Prose ----------------------------------------------------------------- */
+.prose {
+  /*max-width: var(--reading-w);*/
+  color: var(--ink);
+}
+
+.prose h2,
+.prose h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  margin: var(--s-6) 0 var(--s-3) 0;
+}
+
+.prose h2 {
+  font-size: 1.7rem;
+  line-height: 1.25;
+}
+
+.prose h3 {
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
+.prose h2:first-child,
+.prose h3:first-child {
+  margin-top: 0;
+}
+
+.prose p {
+  margin: 0 0 var(--s-4) 0;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+.prose strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.prose code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--bg-soft);
+  padding: 0.1em 0.35em;
+  border-radius: 3px;
+  color: var(--ink);
+}
+
+.prose ul,
+.prose ol {
+  margin: 0 0 var(--s-4) 0;
+  padding-left: var(--s-5);
+  color: var(--ink-soft);
+}
+
+.prose li {
+  margin-bottom: var(--s-2);
+  line-height: 1.65;
+}
+
+.prose hr {
+  border: none;
+  border-top: 1px solid var(--rule);
+  margin: var(--s-6) 0;
+}
+
+/* -- Cards ----------------------------------------------------------------- */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: var(--s-5);
+}
+
+.card--soft {
+  background: var(--bg-soft);
+  border-color: var(--rule-soft);
+  box-shadow: none;
+}
+
+.card--feature {
+  background: var(--bg-card);
+  box-shadow: var(--shadow);
+  padding: var(--s-6);
+}
+
+/* Caption text under figures */
+.caption {
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+  font-style: italic;
+  margin-top: var(--s-2);
+  line-height: 1.5;
+}
+
+/* -- Magnet figure grid ---------------------------------------------------- */
+.magnet-views {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-4);
+  margin-top: var(--s-5);
+}
+
+@media (max-width: 720px) {
+  .magnet-views {
+    grid-template-columns: 1fr;
+  }
+}
+
+.magnet-view img {
+  width: 100%;
+  border-radius: var(--radius);
+  border: 1px solid var(--rule-soft);
+  display: block;
+}
+
+/* -- Buttons --------------------------------------------------------------- */
+.btn {
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  padding: 0.6rem 1.1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule);
+  background: var(--bg-card);
+  color: var(--ink);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.btn:active {
+  transform: translateY(0);
+}
+
+.btn--primary {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}
+
+.btn--primary:hover {
+  background: #3a0066;
+  border-color: #3a0066;
+  color: white;
+}
+
+.btn--ghost {
+  background: transparent;
+  border-color: var(--rule);
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  padding: 0.35rem 0.75rem;
+}
+
+.btn--ghost:hover {
+  background: var(--bg-soft);
+  color: var(--ink);
+  border-color: var(--rule);
+  transform: none;
+  box-shadow: none;
+}
+
+.btn-row {
+  display: flex;
+  gap: var(--s-3);
+  margin-top: var(--s-5);
+  flex-wrap: wrap;
+}
+
+/* -- Details / collapsible ------------------------------------------------- */
+details.collapsible {
+  background: var(--bg-card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  margin-bottom: var(--s-5);
+  overflow: hidden;
+  transition: box-shadow 0.18s ease;
+}
+
+details.collapsible[open] {
+  box-shadow: var(--shadow-sm);
+}
+
+details.collapsible > summary {
+  padding: var(--s-3) var(--s-4);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--ink);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+}
+
+details.collapsible > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.collapsible > summary::after {
+  content: '+';
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+  color: var(--ink-muted);
+  transition: transform 0.18s ease;
+}
+
+details.collapsible[open] > summary::after {
+  content: '−';
+}
+
+details.collapsible > summary:hover {
+  background: var(--bg-soft);
+}
+
+details.collapsible > .details-body {
+  padding: var(--s-3) var(--s-4) var(--s-4) var(--s-4);
+  border-top: 1px solid var(--rule-soft);
+  color: var(--ink-soft);
+}
+
+/* -- Slider container ------------------------------------------------------ */
+.slider-card {
+  background: var(--bg-card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  padding: var(--s-4) var(--s-5) var(--s-5) var(--s-5);
+  margin-bottom: var(--s-5);
+  box-shadow: var(--shadow-sm);
+}
+
+.slider-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: var(--s-3);
+}
+
+/* Override Dash slider colors via class targeting */
+.slider-card .rc-slider-track {
+  background-color: var(--accent);
+}
+
+.slider-card .rc-slider-handle {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.slider-card .rc-slider-handle:hover,
+.slider-card .rc-slider-handle:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 5px rgba(75, 0, 130, 0.15);
+}
+
+.slider-card .rc-slider-rail {
+  background-color: var(--rule);
+}
+
+.slider-card .rc-slider-mark-text {
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+}
+
+.slider-card .rc-slider-tooltip-inner {
+  background: var(--ink);
+  color: white;
+  font-family: var(--font-mono);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 0.8rem;
+}
+
+/* -- Two-column interactive layout ----------------------------------------- */
+.lab {
+  display: flex;
+  gap: var(--s-4);
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.lab__left {
+  width: var(--col-left);
+  flex-shrink: 0;
+}
+
+.lab__right {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 1100px) {
+  .lab {
+    flex-direction: column;
+  }
+
+  .lab__left {
+    width: 100%;
+  }
+}
+
+/* Hint banner above the ROC */
+.hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  background: var(--bg-card);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  padding: var(--s-3) var(--s-4);
+  margin-bottom: var(--s-3);
+  font-size: 0.92rem;
+  color: var(--ink-soft);
+}
+
+.hint__text {
+  flex: 1;
+}
+
+/* -- Trace output (raw text) ----------------------------------------------- */
+.trace-output {
+  white-space: pre-wrap;
+  background: var(--ink);
+  color: #e8e6e0;
+  padding: var(--s-4);
+  border-radius: var(--radius);
+  margin: var(--s-3) 0 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+/* -- ROA static figure ----------------------------------------------------- */
+.figure-static {
+  width: 100%;
+  max-width: 950px;
+  display: block;
+  margin: var(--s-4) auto var(--s-5) auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+
+/* -- Bridge text (transition between sections) ----------------------------- */
+.bridge {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-style: italic;
+  color: var(--ink-soft);
+  text-align: center;
+  max-width: 600px;
+  margin: var(--s-6) auto var(--s-3) auto;
+  line-height: 1.5;
+}
+
+/* -- Section reveal animation ---------------------------------------------- */
+.section {
+  animation: fade-up 0.45s ease-out;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* -- Plot containers ------------------------------------------------------- */
+.plot-wrap {
+  background: var(--bg-card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  padding: var(--s-3);
+  box-shadow: var(--shadow-sm);
+}
+
+.plot-wrap--flush {
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Hide Plotly modebar background */
+.modebar {
+  background: transparent !important;
+}
+
+/* -- Utility classes ------------------------------------------------------- */
+.hidden { display: none !important; }
+.mt-3 { margin-top: var(--s-3); }
+.mt-5 { margin-top: var(--s-5); }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0,0,0,0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* -- Selection ------------------------------------------------------------- */
+::selection {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
