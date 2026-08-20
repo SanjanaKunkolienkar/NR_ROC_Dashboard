@@ -8,6 +8,9 @@ from solver import honest_NR_trace
 from roc_data_loader import load_data
 from magnet_viz import make_magnet_fig_3d
 
+from magnet_toy_2d import make_magnet_toy_fig, roll_ball
+
+
 # ==============================
 # Data
 # ==============================
@@ -450,15 +453,15 @@ finds when more than one exists.
 #### The two-bus system
 
 - **Bus 1** — slack bus, fixed voltage and angle.
-- **Bus 2** — PQ bus, specified \\(P\\) and \\(Q\\).
-- One transmission line of impedance \\(Z = R + jX\\).
+- **Bus 2** — PQ bus, specified$P$ and$Q$.
+- One transmission line of impedance$Z = R + jX$.
 
-The unknowns are the voltage magnitude \\(V_2\\) and angle \\(\\theta_2\\)
-at bus 2. They are linked to \\(P\\) and \\(Q\\) by nonlinear equations.
+The unknowns are the voltage magnitude$V_2$ and angle$\\theta_2$
+at bus 2. They are linked to$P$ and$Q$ by nonlinear equations.
 
 #### How Newton–Raphson works
 
-1. Start from an initial guess \\((V_2^{(0)}, \\theta_2^{(0)})\\).
+1. Start from an initial guess$(V_2^{(0)}, \\theta_2^{(0)})$.
 2. Linearize the equations around the guess.
 3. Solve a small linear system for the correction.
 4. Update and repeat until the mismatch is small.
@@ -478,7 +481,7 @@ or the other.
 Newton–Raphson behaves the same way. The **high-voltage** solution acts
 like one magnet; the **low-voltage** solution acts like the other.
 The Region of Convergence map you'll see next is just this picture,
-with bus voltage and angle on the axes instead of \\(x\\) and \\(y\\).
+with bus voltage and angle on the axes instead of$x$ and$y$.
 """
 
 ROA_MD = r"""
@@ -487,7 +490,7 @@ ROA_MD = r"""
 The **region of attraction** is the set of starting guesses for which
 Newton–Raphson converges to a particular solution.
 
-In the figure below, each pixel is a starting \\((V_a, V_m)\\) pair,
+In the figure below, each pixel is a starting$(V_a, V_m)$ pair,
 colored by which solution NR converges to:
 
 - **Orange** — converges to the **operational** (high-voltage) solution.
@@ -501,7 +504,7 @@ initial guess was on the wrong side of the basin boundary.
 HELP_MD = """
 1. **Pick** a line impedance with the slider.
 2. **Click** anywhere on the map to start Newton–Raphson from that
-   \\((V_m, V_a)\\) guess.
+  $(V_m, V_a)$ guess.
 3. The one-line diagram (left) updates to the final operating point.
 4. Diagnostic plots below the map show mismatch, step size, and Jacobian
    conditioning at each iteration.
@@ -547,46 +550,139 @@ def build_magnet_section():
         [
             html.Div("02 · Intuition", className="section-label"),
             md(MAGNET_MD),
+
+            # 3D visualization (unchanged)
             html.Div(
-                [
-                    dcc.Graph(
-                        id="magnet-graph",
-                        figure=make_magnet_fig_3d(),
-                        config={"displaylogo": False, "scrollZoom":False},
-                        className="plot",
-                    ),
-                    html.Div(
-                        [
-                            html.Figure(
-                                [
-                                    html.Img(src="/assets/magnet_side_view.png"),
-                                    html.Figcaption(
-                                        "Side view: the depth and steepness of "
-                                        "each well sets how strongly each "
-                                        "solution attracts.",
-                                        className="caption",
-                                    ),
-                                ],
-                                className="magnet-view",
-                            ),
-                            html.Figure(
-                                [
-                                    html.Img(src="/assets/magnet_top_view.png"),
-                                    html.Figcaption(
-                                        "Top view: the boundary between basins, "
-                                        "viewed from above. This is the same "
-                                        "structure as the ROC map.",
-                                        className="caption",
-                                    ),
-                                ],
-                                className="magnet-view",
-                            ),
-                        ],
-                        className="magnet-views",
-                    ),
-                ],
+                dcc.Graph(
+                    id="magnet-graph",
+                    figure=make_magnet_fig_3d(),
+                    config={
+                        "displaylogo": False,
+                        "scrollZoom": False,
+                        "displayModeBar": False,
+                    },
+                    className="plot",
+                ),
                 className="card card--feature",
             ),
+
+            # NEW: interactive 2D toy
+            html.Div(
+                [
+                    html.H3("Try it: drop a ball, see which magnet wins",
+                            className="toy-title"),
+                    html.P(
+                        "Click anywhere on the table below to drop a ball. "
+                        "It will roll downhill toward whichever magnet pulls "
+                        "harder. The colored regions show the basin of "
+                        "attraction of each magnet — every starting point "
+                        "in the orange region rolls to A, every starting "
+                        "point in purple rolls to B.",
+                        className="toy-caption",
+                    ),
+
+                    # Status line — fills in after each click
+                    html.Div(
+                        id="magnet-toy-status",
+                        children="Click anywhere on the table to drop a ball.",
+                        className="toy-status",
+                    ),
+
+                    # The interactive figure
+                    dcc.Graph(
+                        id="magnet-toy-graph",
+                        figure=make_magnet_toy_fig(1.0, 1.0),
+                        config={
+                            "displaylogo": False,
+                            "scrollZoom": False,
+                            "displayModeBar": False,
+                            "doubleClick": False,
+                        },
+                    ),
+
+                    # Magnet-strength controls
+                    html.Div(
+                        [
+                            html.Div(
+                                [
+                                    html.Label(
+                                        "Magnet A strength",
+                                        className="toy-slider-label",
+                                    ),
+                                    dcc.Slider(
+                                        id="magnet-a-strength",
+                                        min=0.2, max=2.0, step=0.05, value=1.0,
+                                        marks={
+                                            0.2: "0.2",
+                                            1.0: "1.0",
+                                            2.0: "2.0",
+                                        },
+                                        tooltip={
+                                            "placement": "bottom",
+                                            "always_visible": False,
+                                        },
+                                    ),
+                                ],
+                                className="toy-slider toy-slider--a",
+                            ),
+                            html.Div(
+                                [
+                                    html.Label(
+                                        "Magnet B strength",
+                                        className="toy-slider-label",
+                                    ),
+                                    dcc.Slider(
+                                        id="magnet-b-strength",
+                                        min=0.2, max=2.0, step=0.05, value=1.0,
+                                        marks={
+                                            0.2: "0.2",
+                                            1.0: "1.0",
+                                            2.0: "2.0",
+                                        },
+                                        tooltip={
+                                            "placement": "bottom",
+                                            "always_visible": False,
+                                        },
+                                    ),
+                                ],
+                                className="toy-slider toy-slider--b",
+                            ),
+                        ],
+                        className="toy-sliders",
+                    ),
+
+                    # Pedagogical hint
+                    html.Details(
+                        [
+                            html.Summary("What does this teach?"),
+                            html.Div(
+                                dcc.Markdown(
+                                    """
+- Try **clicking near the boundary** between orange and purple. Tiny
+  changes in starting position send the ball to completely different
+  magnets — exactly what happens to Newton–Raphson near a basin
+  boundary in the real problem.
+- **Drag Magnet A's strength down** while leaving B at 1.0. Watch
+  A's basin shrink. Push A low enough and *most starting points*
+  end up at B. This previews **voltage collapse**: as the system
+  becomes harder to solve (loading increases, line impedance grows),
+  the desirable solution's basin shrinks, and bad starting guesses
+  become much more likely to land you at the wrong solution.
+- The Region of Convergence map you'll see in the next section is
+  the same idea, but with bus voltage and angle on the axes
+  instead of x and y.
+                                    """,
+                                    className="prose",
+                                ),
+                                className="details-body",
+                            ),
+                        ],
+                        className="collapsible mt-5",
+                    ),
+                ],
+                className="card card--feature mt-5",
+            ),
+
             html.Div(
                 [
                     html.Button(
@@ -769,6 +865,7 @@ app.layout = html.Div(
                 build_lab_section(),
                 dcc.Store(id="trace-store"),
                 dcc.Store(id="step-store", data=1),
+                dcc.Store(id="magnet-toy-store"),
                 html.Div(id="scroll-dummy", className="hidden"),
             ],
             className="container",
@@ -781,6 +878,65 @@ app.layout = html.Div(
 # ==============================
 # Callbacks
 # ==============================
+# Store for the most recent ball trajectory
+# (add this dcc.Store inside your app.layout, next to the existing trace-store)
+#     dcc.Store(id="magnet-toy-store"),
+
+@app.callback(
+    Output("magnet-toy-graph", "figure"),
+    Output("magnet-toy-status", "children"),
+    Output("magnet-toy-store", "data"),
+    Input("magnet-toy-graph", "clickData"),
+    Input("magnet-a-strength", "value"),
+    Input("magnet-b-strength", "value"),
+    State("magnet-toy-store", "data"),
+)
+def magnet_toy_update(clickData, sa, sb, store):
+    """
+    Two paths:
+    - User moved a slider -> redraw the basin map, keep last trajectory
+      (re-rolled with new strengths so the visualization stays consistent).
+    - User clicked the plot -> roll a new ball from the click point.
+    """
+    ctx = dash.callback_context
+    trigger = ctx.triggered[0]["prop_id"].split(".")[0] if ctx.triggered else ""
+
+    # Default state: no trajectory
+    trajectory = None
+    target = None
+    status = "Click anywhere on the table to drop a ball."
+
+    # New click -> roll a fresh ball
+    if trigger == "magnet-toy-graph" and clickData:
+        x0 = clickData["points"][0]["x"]
+        y0 = clickData["points"][0]["y"]
+        tx, ty, target = roll_ball(x0, y0, sa, sb)
+        trajectory = (tx, ty)
+        store = {"x0": float(x0), "y0": float(y0)}
+        n_steps = len(tx) - 1
+        status = (
+            f"Dropped at ({x0:+.2f}, {y0:+.2f})  →  "
+            f"captured by Magnet {target} in {n_steps} steps."
+        )
+
+    # Slider change -> re-roll the previous start point with new strengths
+    elif trigger in ("magnet-a-strength", "magnet-b-strength") and store:
+        x0 = store.get("x0")
+        y0 = store.get("y0")
+        if x0 is not None and y0 is not None:
+            tx, ty, target = roll_ball(x0, y0, sa, sb)
+            trajectory = (tx, ty)
+            n_steps = len(tx) - 1
+            status = (
+                f"Same start ({x0:+.2f}, {y0:+.2f}), new strengths  →  "
+                f"now captured by Magnet {target} in {n_steps} steps."
+            )
+
+    fig = make_magnet_toy_fig(sa, sb,
+                              trajectory=trajectory,
+                              last_target=target)
+    return fig, status, store
+
 @app.callback(
     Output("roc-graph", "figure"),
     Output("trace-output", "children"),

@@ -580,3 +580,68 @@ details.collapsible > .details-body {
   background: var(--accent-soft);
   color: var(--accent);
 }
+
+CSS_TO_ADD = """
+/* -- Magnet toy ------------------------------------------------------------ */
+.toy-title {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0 0 var(--s-2) 0;
+  color: var(--ink);
+}
+
+.toy-caption {
+  font-size: 14px;
+  color: var(--ink-3);
+  line-height: 1.55;
+  margin: 0 0 var(--s-4) 0;
+  max-width: 64ch;
+}
+
+.toy-status {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink-2);
+  background: var(--bg-alt);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  margin-bottom: var(--s-3);
+}
+
+.toy-sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-5);
+  margin-top: var(--s-4);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule);
+}
+
+@media (max-width: 720px) {
+  .toy-sliders { grid-template-columns: 1fr; }
+}
+
+.toy-slider-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: var(--s-3);
+}
+
+/* Match each slider's accent color to its magnet */
+.toy-slider--a .rc-slider-track,
+.toy-slider--a .rc-slider-handle {
+  background-color: #F26419;
+  border-color: #F26419;
+}
+
+.toy-slider--b .rc-slider-track,
+.toy-slider--b .rc-slider-handle {
+  background-color: #6A4C93;
+  border-color: #6A4C93;
+}
+"""
