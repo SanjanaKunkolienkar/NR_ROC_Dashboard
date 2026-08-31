@@ -386,26 +386,14 @@ def make_oneline_figure(Vm, Va, G, B):
     fig.add_shape(
         type="line",
         x0=x1, y0=y1, x1=x2, y1=y2,
-        line=dict(color=ACCENT, width=width),
-    )
-
-    # arrow indicating flow direction
-    if P12 >= 0:
-        ax, ay, bx, by = x1 + 0.15, y1, x2 - 0.15, y2
-    else:
-        ax, ay, bx, by = x2 - 0.15, y2, x1 + 0.15, y1
-    fig.add_annotation(
-        x=bx, y=by, ax=ax, ay=ay,
-        showarrow=True, arrowhead=3, arrowsize=1.2,
-        arrowwidth=max(2, width - 2),
-        arrowcolor=ACCENT_WARM,
+        line=dict(color=INK, width=width),
     )
 
     # Bus 1, slack
     fig.add_trace(go.Scatter(
         x=[x1], y=[y1],
         mode="markers+text",
-        marker=dict(size=30, symbol="square", color=ACCENT,
+        marker=dict(size=30, symbol="square", color=INK,
                     line=dict(width=2, color="white")),
         text=["Bus 1<br><span style='font-size:11px;color:#7a7a7a'>slack · 1∠0°</span>"],
         textposition="bottom center",
@@ -419,7 +407,7 @@ def make_oneline_figure(Vm, Va, G, B):
     fig.add_trace(go.Scatter(
         x=[x2], y=[y2],
         mode="markers+text",
-        marker=dict(size=30, symbol="square", color=ACCENT_WARM,
+        marker=dict(size=30, symbol="square", color=INK,
                     line=dict(width=2, color="white")),
         text=[
             f"Bus 2<br><span style='font-size:11px;color:#7a7a7a'>"

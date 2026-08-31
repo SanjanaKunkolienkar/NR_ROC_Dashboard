@@ -570,7 +570,7 @@ function onelineFigure(Vm, Va, G, B) {
   var data = [
     {
       x: [x1], y: [0], mode: 'markers+text',
-      marker: { size: 30, symbol: 'square', color: PF.ACCENT, line: { width: 2, color: 'white' } },
+      marker: { size: 30, symbol: 'square', color: PF.INK, line: { width: 2, color: 'white' } },
       text: ['Bus 1<br><span style="font-size:11px;color:#7a7a7a">slack · 1∠0°</span>'],
       textposition: 'bottom center', showlegend: false,
       textfont: { size: 14, color: PF.INK },
@@ -578,7 +578,7 @@ function onelineFigure(Vm, Va, G, B) {
     },
     {
       x: [x2], y: [0], mode: 'markers+text',
-      marker: { size: 30, symbol: 'square', color: PF.ACCENT_WARM, line: { width: 2, color: 'white' } },
+      marker: { size: 30, symbol: 'square', color: PF.INK, line: { width: 2, color: 'white' } },
       text: ['Bus 2<br><span style="font-size:11px;color:#7a7a7a">' +
              Vm.toFixed(3) + ' pu · ' + wrapDeg(deg(Va)).toFixed(1) + '°</span>'],
       textposition: 'bottom center', showlegend: false,
@@ -595,9 +595,8 @@ function onelineFigure(Vm, Va, G, B) {
   layout.showlegend = false;
   layout.shapes = [{
     type: 'line', x0: x1, y0: 0, x1: x2, y1: 0,
-    line: { color: PF.ACCENT, width: width }
+    line: { color: PF.INK, width: width }
   }];
-  var fwd = flows.P12 >= 0;
   layout.annotations = [
     {
       x: 0.5, y: 0.80, xref: 'paper', yref: 'paper', showarrow: false,
@@ -605,13 +604,6 @@ function onelineFigure(Vm, Va, G, B) {
       text: '<span style="font-family:JetBrains Mono,monospace;color:#1c1c1c">' +
             'P = ' + signed(flows.P12, 3) + '  ·  Q = ' + signed(flows.Q12, 3) +
             '</span><br><span style="font-size:10px;color:#7a7a7a">pu, bus 1 → bus 2</span>'
-    },
-    {
-      x: fwd ? x2 - 0.15 : x1 + 0.15, y: 0,
-      ax: fwd ? x1 + 0.15 : x2 - 0.15, ay: 0,
-      xref: 'x', yref: 'y', axref: 'x', ayref: 'y',
-      showarrow: true, arrowhead: 3, arrowsize: 1.2,
-      arrowwidth: Math.max(2, width - 2), arrowcolor: PF.ACCENT_WARM
     }
   ];
   return { data: data, layout: layout };
