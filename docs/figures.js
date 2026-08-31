@@ -63,34 +63,6 @@ function renderProse() {
   }
 }
 
-function wireReveal() {
-  [1, 2, 3, 4].forEach(function (n) {
-    var btn = document.getElementById('next-' + n);
-    if (!btn) return;
-    btn.addEventListener('click', function () {
-      var target = document.getElementById('section-' + (n + 1));
-      if (!target) return;
-      target.classList.remove('hidden');
-      // Plotly sizes a graph to its container, which is zero-width while the
-      // section is display:none, so anything drawn earlier must be resized now.
-      target.querySelectorAll('.js-plotly-plot').forEach(function (g) {
-        Plotly.Plots.resize(g);
-      });
-      var reduce = window.matchMedia &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      requestAnimationFrame(function () {
-        requestAnimationFrame(function () {
-          setTimeout(function () {
-            target.scrollIntoView({
-              behavior: reduce ? 'auto' : 'smooth', block: 'start'
-            });
-          }, 220);
-        });
-      });
-    });
-  });
-}
-
 // --------------------------------------------------- 02: phasors and table
 function phasorFigure(zr, zx) {
   var gb = PF.admittance(zr, zx), G = gb[0], B = gb[1];
@@ -790,7 +762,6 @@ function updateSection05(trace) {
 // ------------------------------------------------------------------- boot
 function boot() {
   renderProse();
-  wireReveal();
 
   // 02
   var tz = document.getElementById('tut-z-slider');

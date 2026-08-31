@@ -951,3 +951,37 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   font-size: 0.9rem;
   color: var(--ink-soft);
 }
+
+/* -- Section jump bar -------------------------------------------------------
+   Every section is visible on arrival in the static build, so this is how
+   someone who came for the convergence map reaches it without scrolling past
+   the derivation. */
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  margin-top: var(--s-4);
+}
+
+.toc a {
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  padding-bottom: 2px;
+}
+
+.toc a:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* Nothing is revealed progressively here, so the fade would only delay the
+   first paint of a page that is already complete. */
+.section {
+  animation: none;
+}
