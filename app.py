@@ -76,7 +76,7 @@ CUSTOM_COLORSCALE = [
 ]
 
 # ==============================
-# Layout sizing (used by Plotly figures only — page layout is in CSS)
+# Layout sizing (used by Plotly figures only; page layout is in CSS)
 # ==============================
 LEFT_COL_W = 300
 ROC_W, ROC_H = 1000, 600
@@ -387,7 +387,7 @@ def make_oneline_figure(Vm, Va, G, B):
         arrowcolor=ACCENT_WARM,
     )
 
-    # Bus 1 — slack
+    # Bus 1, slack
     fig.add_trace(go.Scatter(
         x=[x1], y=[y1],
         mode="markers+text",
@@ -401,7 +401,7 @@ def make_oneline_figure(Vm, Va, G, B):
         name="Bus 1", showlegend=False,
     ))
 
-    # Bus 2 — PQ
+    # Bus 2, PQ
     fig.add_trace(go.Scatter(
         x=[x2], y=[y2],
         mode="markers+text",
@@ -613,13 +613,15 @@ def make_solution_table(Z):
 
     if not sol["exists"]:
         return html.P(
-            "No solution exists at this impedance — the line cannot carry "
+            "No solution exists at this impedance. The line cannot carry "
             "the specified power at any voltage.",
             className="solution-empty",
         )
 
     hi = solution_metrics(*sol["high"], G, B)
     lo = solution_metrics(*sol["low"], G, B)
+
+    moved = abs(P_SPEC)          # real power pushed through the line, pu
 
     rows = [
         ("Voltage magnitude V₂", f"{hi['Vm']:.4f} pu", f"{lo['Vm']:.4f} pu"),
@@ -628,9 +630,12 @@ def make_solution_table(Z):
         ("Line current |I|", f"{hi['I_mag']:.3f} pu", f"{lo['I_mag']:.3f} pu"),
         ("Real power lost in line", f"{hi['loss']:.4f} pu",
          f"{lo['loss']:.4f} pu"),
+        ("Lost as share of power moved", f"{100 * hi['loss'] / moved:.1f}%",
+         f"{100 * lo['loss'] / moved:.0f}%"),
     ]
 
     ratio = lo["I_mag"] / hi["I_mag"] if hi["I_mag"] > 0 else float("nan")
+    loss_ratio = lo["loss"] / hi["loss"] if hi["loss"] > 0 else float("nan")
 
     return html.Div(
         [
@@ -652,9 +657,11 @@ def make_solution_table(Z):
                 className="solution-table",
             ),
             html.P(
-                f"Both rows solve the same equations exactly. The alternative "
-                f"solution delivers identical power while drawing "
-                f"{ratio:.1f}× the current.",
+                f"Both columns solve the same equations exactly, and both move "
+                f"the same {moved:.1f} pu through the line. The alternative "
+                f"solution does it with {ratio:.1f}× the current, so the line "
+                f"itself burns {loss_ratio:.0f}× as much power getting it "
+                f"there.",
                 className="solution-note",
             ),
         ]
@@ -757,22 +764,22 @@ INTRO_MD = r"""
 ### A question with more than one answer
 
 Solve $x^2 = 4$ and nobody is surprised that there are two answers. Solve a
-**power flow** and the same thing happens — but here it matters, because the
-answers are operating points of a real network, and one of them is a place you
-never want the system to be.
+**power flow** and the same thing happens. Here it matters a great deal more,
+because the answers are operating points of a real network, and one of them is
+a place the network cannot actually stay.
 
-This page is about that fact: where the extra solutions come from, when they
-exist, and why the algorithm you use to find them can quietly hand you the
-wrong one.
+This page is about that second answer: where it comes from, what it means
+physically, when it exists, and why the algorithm you use can hand it to you
+without ever mentioning which one you got.
 
 ---
 
 #### The system
 
-Two buses and one line — the smallest network that still has the problem:
+Two buses and one line, the smallest network that still has the problem:
 
-- **Bus 1** — slack, held at $1\angle 0^\circ$.
-- **Bus 2** — specified complex power, $P$ and $Q$ fixed.
+- **Bus 1**, the slack bus, held at $1\angle 0^\circ$.
+- **Bus 2**, with specified complex power: $P$ and $Q$ fixed.
 - One line of impedance $Z = R + jX$, admittance $y = 1/Z = G + jB$.
 
 The unknowns are the voltage magnitude $V_2$ and angle $\theta_2$ at bus 2,
@@ -789,8 +796,8 @@ It has two.
 ALGEBRA_MD = r"""
 ### Two answers, and both are exactly right
 
-You do not need an iterative solver to see the second solution — for two
-buses the equations collapse by hand.
+You do not need an iterative solver to see the second solution. For two buses
+the equations collapse by hand.
 
 Treat $\cos\theta_2$ and $\sin\theta_2$ as the unknowns. The two equations are
 then *linear* in them:
@@ -800,15 +807,15 @@ $$\begin{bmatrix} V_2 G & V_2 B \\ -V_2 B & V_2 G \end{bmatrix}
 \begin{bmatrix} P + V_2^2 G \\ Q - V_2^2 B \end{bmatrix}$$
 
 That matrix is a scaled rotation, so it always inverts. Solve it, then impose
-the one fact you have not used yet — $\cos^2\theta_2 + \sin^2\theta_2 = 1$.
+the one fact you have not used yet, $\cos^2\theta_2 + \sin^2\theta_2 = 1$.
 The cross terms cancel and everything reduces to a **quadratic** in
 $u = V_2^2$:
 
 $$|y|^2\,u^2 \;+\; \bigl[\,2(PG - QB) - |y|^2\,\bigr]\,u \;+\; (P^2 + Q^2) \;=\; 0$$
 
 A quadratic has two roots. Both are positive, so both give a real voltage
-magnitude, and each comes with its own angle. **Two complete, exact solutions
-— always.**
+magnitude, and each comes with its own angle. **Two complete, exact solutions,
+always.**
 
 The larger root is the **operational** solution: the healthy one, near nominal
 voltage. The smaller is the **alternative** solution: low voltage, wide angle.
@@ -819,42 +826,87 @@ Pick an impedance below and look at both.
 """
 
 ALGEBRA_AFTER_MD = r"""
-Notice the last two rows. Both solutions deliver **exactly the same $P$ and
-$Q$** to bus 2 — that was the specification, and both satisfy it to machine
-precision. What separates them is *how much current it takes*.
+### What the second solution actually is
 
-The alternative solution does the same job at a fraction of the voltage, so it
-needs several times the current, and burns far more real power in the line to
-get there. That is what makes it operationally unacceptable while remaining
-mathematically impeccable: overloaded conductors, collapsed voltage, and a
-system with no margin left.
+Look at the last rows of the table. Both solutions move **exactly the same $P$
+and $Q$** through the line. That was the specification, and both satisfy it to
+machine precision. What separates them is the **current** it takes.
+
+Power is carried as roughly voltage times current, so with the power fixed, the
+two have to trade off. The operational solution moves that power at high
+voltage and modest current. The alternative moves the identical power at a
+fraction of the voltage, so the current climbs to compensate. Heating in the
+line goes with the *square* of current, so the penalty is not gentle: on a
+strong line the alternative solution needs roughly five times the current and
+burns well over half of the transferred power in the conductor itself. A real
+line carrying that would overheat, sag, and trip.
+
+#### The real network is not solving equations
+
+This is the part the algebra hides, and it is the reason any of this matters.
+
+A power system does not pick a root. It has **dynamics**: generators, exciters,
+governors, tap changers, and loads that draw differently as voltage moves. The
+system ends up wherever those dynamics come to rest. Of the two roots, only one
+is a resting place.
+
+- The **operational** solution is **stable**. Nudge the voltage down and the
+  physics pushes it back up. The network settles there and stays.
+- The **alternative** solution is **unstable**. Nudge it and it runs away
+  rather than recovering. No network can hold that point.
+
+So the second solution is not a second place to operate. It is the **edge**. It
+marks how far voltage can be pushed before recovery stops working and collapse
+takes over. That is why it matters even though nobody ever operates there: the
+distance between your operating point and that edge is your safety margin, and
+because you can compute the edge, you can put a number on the margin.
+
+#### Which is why the solver matters
+
+A solver reports whatever root it lands on, and has no idea there was another
+one. Converge onto the low-voltage root and the software reports success: the
+mismatch really is zero, the equations really are satisfied. Nothing looks
+wrong. What you are holding is a tipping point that has been handed to you as
+an operating plan.
 """
 
 NOSE_MD = r"""
-### Where the second solution comes from — and where both go
+### Where the second solution comes from, and where both go
 
 The discriminant of that quadratic decides everything:
 
 $$\Delta \;=\; \bigl[\,2(PG - QB) - |y|^2\,\bigr]^2 \;-\; 4\,|y|^2\,(P^2+Q^2)$$
 
-- $\Delta > 0$ — **two** distinct solutions.
-- $\Delta = 0$ — the two solutions **collide** into one.
-- $\Delta < 0$ — **no** solution exists. The line cannot carry the power at
-  any voltage whatsoever.
+- $\Delta > 0$: **two** distinct solutions.
+- $\Delta = 0$: the two solutions **collide** into one.
+- $\Delta < 0$: **no** solution exists. The line cannot carry the power at any
+  voltage whatsoever.
 
-Now scale the specified power by a loading multiplier $\lambda$ and watch what
-happens. The plot below traces both roots as $\lambda$ grows: the operational
-branch and the alternative branch, moving steadily toward each other until
-they meet.
+Now scale the specified power by a loading multiplier $\lambda$ and watch. The
+plot below traces both roots as $\lambda$ grows. The operational branch climbs,
+flattens out, then bends back down. The alternative branch rises to meet it.
+They touch at the tip and there the curve simply stops.
 
-That meeting point is **voltage collapse** — and it is worth being precise
-about what collapse actually is. It is *not* the voltage sagging to zero. It
-is the two solutions running out of room to be different from each other.
-Past the nose there is no operating point at all, because the quadratic has no
-real roots left.
+#### What that meeting is, in the network
 
-The alternative solution is not a curiosity, then. It is the other half of a
-pair, and the distance between the two is exactly your margin to collapse.
+Remember what the two branches are: a stable resting point, and the unstable
+edge sitting beside it. As loading rises, that edge creeps closer to where you
+are actually operating. Your margin is shrinking. That is a physical statement
+about how much disturbance the network can absorb, not a numerical one.
+
+At the tip they touch and both vanish. The stable operating point does not move
+somewhere worse. It **stops existing**. A network in that condition has nowhere
+to settle, so voltage does not sag to some new low value and hold. It falls
+continuously. This is **voltage collapse**, it develops over seconds to minutes,
+and it is a recognised blackout mechanism rather than a slow degradation
+somebody could watch and correct.
+
+There is an intuitive reason a limit like this has to exist. Pushing more power
+through a fixed impedance takes more current, and more current costs more
+voltage across the line. Past a certain point the extra current costs more than
+the extra power gains, so transfer capability turns over and starts falling. No
+amount of forcing gets you past the tip. The two solutions merging is the
+algebra's way of reporting that ceiling.
 """
 
 MAGNET_MD = r"""
@@ -870,37 +922,46 @@ between them can be intricate.
 Newton–Raphson behaves the same way. The operational solution acts as one
 magnet, the alternative solution as the other, and **your initial guess decides
 which basin you are in**. Nothing about the algorithm prefers the sensible
-answer — it simply runs downhill from where you put it.
+answer. It simply runs downhill from wherever you put it.
+
+Worth being clear about what this analogy is and is not. The rolling ball is
+the *solver* searching, not the network behaving. A real network does not try
+candidate voltages and settle on one. The basins below describe where your
+arithmetic ends up, not where the power system goes.
 """
 
 ROA_MD = r"""
 ### The convergence map
 
 Now the same picture for the real problem. Each pixel is a starting guess
-$(\theta_2, V_2)$, colored by which solution Newton–Raphson reaches from
-there:
+$(\theta_2, V_2)$, colored by which solution Newton–Raphson reaches from there:
 
-- **Orange** — converges to the **operational** (high-voltage) solution.
-- **Purple** — converges to the **alternative** (low-voltage) solution.
+- **Orange**: converges to the **operational** (high-voltage) solution.
+- **Purple**: converges to the **alternative** (low-voltage) solution.
 
-The two ★ markers show where those solutions actually sit — the same two roots
-of the quadratic, now plotted on the map their basins fill. Color intensity is
-the iteration count, so you can also see where convergence is slow.
+The two star markers show where those solutions actually sit, the same two
+roots of the quadratic, now plotted on the map their basins fill. Color
+intensity is the iteration count, so you can also see where convergence is
+slow.
 
-Read the boundary carefully. It is not a tidy line: near it, two starting
+Read the boundary carefully. It is not a tidy line. Near it, two starting
 guesses a hair apart end up at completely different operating points. A flat
 start of $1\angle 0^\circ$ usually lands in the orange basin, which is why it
-is the standard initialization — but "usually" is doing real work in that
-sentence, and it fails exactly when the system is stressed and you most need
-the answer.
+is the standard initialization, but "usually" is doing real work in that
+sentence. It tends to fail exactly when the system is stressed and you most
+need a trustworthy answer.
+
+Click around and watch the verdict line. Every orange result is an operating
+point you could plan around. Every purple one is the tipping point wearing the
+same "converged" label.
 """
 
 HELP_MD = r"""
 1. **Pick** a line impedance with the slider.
 2. **Click** anywhere on the map to start Newton–Raphson from that
    $(V_2, \theta_2)$ guess.
-3. The readout names **which solution** you landed on — or reports failure.
-4. The one-line diagram (left) updates to that operating point.
+3. The readout names **which solution** you landed on, or reports failure.
+4. The one-line diagram on the left updates to that operating point.
 5. Diagnostics below show mismatch, step size, and Jacobian conditioning at
    each iteration. Watch $\mathrm{cond}(J)$ climb when a run struggles.
 """
@@ -918,15 +979,6 @@ def build_header():
     return html.Header(
         [
             html.H1("The power flow has two answers"),
-            html.P(
-                "Every power-flow problem hides a second solution: same "
-                "power delivered, far lower voltage, perfectly valid "
-                "mathematics. This is where it comes from, when it exists, "
-                "and why Newton–Raphson will hand it to you without warning "
-                "— worked end to end on a two-bus system small enough to "
-                "solve by hand.",
-                className="subtitle",
-            ),
         ],
         className="header",
     )
@@ -1068,9 +1120,9 @@ def build_nose_section():
                         md(
                             r"""
 The gap between the two branches is a **distance to collapse**, and it is
-measurable. Operators track it under names like *voltage stability margin*
-— how much more load the system could take before the two solutions merge
-and the operating point ceases to exist.
+measurable. Operators track it under names like *voltage stability margin*,
+meaning how much more load the system could absorb before the two solutions
+merge and the operating point ceases to exist.
 
 Drag the impedance toward a weaker line and watch the whole curve shrink:
 the nose arrives at a much lower $\lambda$. A weak line collapses sooner,
@@ -1129,13 +1181,13 @@ def build_magnet_section():
                         "Click anywhere on the table below to drop a ball. "
                         "It will roll downhill toward whichever magnet pulls "
                         "harder. The colored regions show the basin of "
-                        "attraction of each magnet — every starting point "
+                        "attraction of each magnet. Every starting point "
                         "in the orange region rolls to A, every starting "
                         "point in purple rolls to B.",
                         className="toy-caption",
                     ),
 
-                    # Status line — fills in after each click
+                    # Status line, fills in after each click
                     html.Div(
                         id="magnet-toy-status",
                         children="Click anywhere on the table to drop a ball.",
@@ -1214,7 +1266,7 @@ def build_magnet_section():
                                     """
 - Try **clicking near the boundary** between orange and purple. Tiny
   changes in starting position send the ball to completely different
-  magnets — exactly what happens to Newton–Raphson near a basin
+  magnets. That is exactly what happens to Newton–Raphson near a basin
   boundary in the real problem.
 - **Drag Magnet A's strength down** while leaving B at 1.0. Watch
   A's basin shrink. Push A low enough and *most starting points*
@@ -1285,7 +1337,7 @@ def build_lab_section():
                 className="slider-card",
             ),
 
-            # Interactive lab — two columns
+            # Interactive lab, two columns
             html.Div(
                 [
                     # left: one-line diagram
@@ -1493,7 +1545,7 @@ def build_roc_and_trace(z_idx, clickData, _clear):
         return (make_roc_fig(z_idx, None),
                 "The convergence map needs data/roc_data_with_masks.npz, "
                 "which is not present.\n\nSections 01-04 above are unaffected "
-                "— they run entirely from closed form.",
+                "they run entirely from closed form.",
                 None, "Map data unavailable.", "verdict verdict--idle")
 
     if trigger == "clear-btn":
@@ -1522,12 +1574,12 @@ def build_roc_and_trace(z_idx, clickData, _clear):
         which = classify_endpoint(vm_end, va_end, G, B) if success else None
 
         if which == "high":
-            verdict = (f"Converged to the OPERATIONAL solution — "
+            verdict = (f"Converged to the OPERATIONAL solution: "
                        f"{vm_end:.4f} pu at {np.rad2deg(va_end):+.2f}°, "
                        f"in {len(trace_points) - 1} iterations.")
             verdict_cls = "verdict verdict--high"
         elif which == "low":
-            verdict = (f"Converged to the ALTERNATIVE solution — "
+            verdict = (f"Converged to the ALTERNATIVE solution: "
                        f"{vm_end:.4f} pu at {np.rad2deg(va_end):+.2f}°. "
                        f"Valid mathematically, unusable operationally.")
             verdict_cls = "verdict verdict--low"
@@ -1538,7 +1590,7 @@ def build_roc_and_trace(z_idx, clickData, _clear):
             verdict_cls = "verdict verdict--odd"
         else:
             verdict = (f"Did not converge within {len(trace_points) - 1} "
-                       f"iterations — this start has no answer to give.")
+                       f"iterations. This start has no answer to give.")
             verdict_cls = "verdict verdict--fail"
 
         lines = [
@@ -1630,7 +1682,7 @@ def update_nose(z_idx, lam):
         text = "No collapse point found for this impedance."
     elif not sol["exists"]:
         text = (
-            f"At λ = {lam:.2f} there is no solution at all — "
+            f"At λ = {lam:.2f} there is no solution at all. "
             f"this line collapses at λ = {lam_max:.3f}."
         )
     else:
@@ -1638,7 +1690,7 @@ def update_nose(z_idx, lam):
         margin = 100.0 * (lam_max - lam) / lam_max
         text = (
             f"At λ = {lam:.2f} the two solutions sit {gap:.3f} pu apart. "
-            f"Collapse is at λ = {lam_max:.3f} — a margin of {margin:.0f}%."
+            f"Collapse is at λ = {lam_max:.3f}, a margin of {margin:.0f}%."
         )
     return make_nose_figure(Z, lam), text
 

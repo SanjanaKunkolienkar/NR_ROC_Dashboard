@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Newton-Raphson ROC Viewer — stylesheet
+   Newton-Raphson ROC Viewer stylesheet
    Aesthetic: editorial / scientific publication
    Inspired by Distill.pub, NYT explainers
    ========================================================================== */
@@ -108,14 +108,14 @@ body {
 }
 
 .header::before {
-  /* small editorial mark — kicker rule */
+  /* small editorial mark, kicker rule */
   content: 'POWER FLOW · INTERACTIVE EXPLAINER';
   display: block;
   font-family: var(--font-body);
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.18em;
-  color: var(--accent);
+  color: var(--ink);
   margin-bottom: var(--s-4);
 }
 
@@ -154,7 +154,7 @@ body {
   font-weight: 700;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--ink);
   margin-bottom: var(--s-4);
 }
 
@@ -297,7 +297,7 @@ body {
 
 .btn:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--ink);
   transform: translateY(-1px);
   box-shadow: var(--shadow-sm);
 }
@@ -586,7 +586,7 @@ details.collapsible > .details-body {
 /* -- Selection ------------------------------------------------------------- */
 ::selection {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--ink);
 }
 
 CSS_TO_ADD = """
@@ -726,12 +726,12 @@ CSS_TO_ADD = """
 
 /* Column tint ties each solution to its color everywhere else on the page */
 .solution-table .col-high {
-  color: #B24A00;
+  color: var(--ink);
   background: rgba(242, 100, 25, 0.05);
 }
 
 .solution-table .col-low {
-  color: #58407C;
+  color: var(--ink);
   background: rgba(106, 76, 147, 0.06);
 }
 
@@ -806,13 +806,13 @@ CSS_TO_ADD = """
 .verdict--high {
   border-left-color: #F26419;
   background: rgba(242, 100, 25, 0.06);
-  color: #8A3800;
+  color: var(--ink);
 }
 
 .verdict--low {
   border-left-color: #6A4C93;
   background: rgba(106, 76, 147, 0.07);
-  color: #4A3070;
+  color: var(--ink);
 }
 
 .verdict--odd,
