@@ -129,8 +129,25 @@ flow direction, and angle normalization.
 
 ## The data file
 
-The convergence map reads `data/roc_data_with_masks.npz`, which is gitignored
-(it's large) and **not in a fresh clone**. Expected keys:
+**The grid ships with the repo**, as `data/roc_map_packed.npz` (9.3 MB), so a
+fresh clone gets the convergence map. `roc_data_loader` reads it in preference
+to anything else.
+
+That file is a re-encoding, not the original. The export it came from,
+`data/roc_data_with_masks.npz`, is 810 MB, which is past GitHub's 100 MB file
+limit; it stays gitignored. Almost all of that size was representation rather
+than information: the per-pixel iteration counts are integers between 2 and 20
+but were stored as float64, once per basin, each with its own boolean mask
+array. The app only ever reads `combined_map`, which merges the four arrays
+into one signed value per pixel, and that is a single `int8` which deflates
+well because the basins are large smooth regions. `pack_roc_data.py`
+regenerates the packed file from a local copy of the large one.
+
+The packed file holds `combined` (int8, shape `(1000, 300, 150)`, positive for
+the operational basin, negative for the alternative, `-128` where neither
+converged) plus `Vm_range`, `Va_range`, `Z_list` and `Z_values`.
+
+The original export, if you have it, has these keys:
 
 | Key | Contents |
 |---|---|
@@ -145,6 +162,45 @@ Each `All_*` entry is indexed by impedance; element `i` is a 2D grid shaped
 signed map (operational positive, alternative negative), which produces the
 diverging orange/purple colorscale.
 
+## The GitHub Pages build
+
+`docs/` is a **static port of the whole tutorial**, published by GitHub Pages.
+It exists because Pages has no Python runtime and so cannot run `app.py` at
+all: there is no process to answer a callback. Rather than publish screenshots,
+the port recomputes everything in the browser.
+
+That is possible because almost nothing here needs a server. The closed-form
+solver is a quadratic, Newton-Raphson is a 2x2 linear solve per iteration, and
+the magnet toy is a gradient descent. All three are reimplemented in
+`docs/tutorial.js`, so sections 01-04 and the click-to-run trace in section 05
+are fully interactive on the static site. The one thing that genuinely cannot
+be recomputed is the precomputed convergence map -- 45 000 Newton-Raphson runs
+per impedance -- which ships as one small PNG per slider position, fetched only
+when that position is selected.
+
+Rebuild it with:
+
+```
+python pack_roc_data.py     # 810 MB export  -> data/roc_map_packed.npz  (9.3 MB)
+python export_web_data.py   # packed grid    -> docs/data/*.png          (0.66 MB, 64 positions)
+python build_docs.py        # prose in app.py -> docs/content.js
+```
+
+`build_docs.py` matters for keeping the two front ends honest: the tutorial's
+text lives in the markdown blocks in `app.py` and is lifted from there
+verbatim, so the static page cannot drift into being a separate copy of the
+writing. Re-run it after editing any prose.
+
+`docs/selftest.html` loads the real page in an iframe, reveals every section,
+and drives the actual click handlers, reporting what each figure and readout
+produced. Open it from a local server after changing the static build.
+
+To publish: **Settings -> Pages -> Source: Deploy from a branch**, branch
+`main`, folder `/docs`. The site appears at
+`https://<user>.github.io/NR_ROC_Dashboard/`. `docs/.nojekyll` is present so
+Pages copies the directory as-is instead of running it through Jekyll, which
+would otherwise skip any file whose name begins with an underscore.
+
 ## Files
 
 | File | Role |
@@ -157,6 +213,12 @@ diverging orange/purple colorscale.
 | `magnet_toy_2d.py` | The interactive 2D toy: potential field, ball rolling, basin figure |
 | `magnet_viz.py` | The static 3D magnet landscape |
 | `generate_images.py` | One-off PNG export of the 3D magnet views. Not used by the app. |
+| `pack_roc_data.py` | Re-encodes the 810 MB grid export into the 9.3 MB file that ships |
+| `export_web_data.py` | Writes the per-impedance map PNGs and manifest for the static build |
+| `build_docs.py` | Lifts the tutorial prose out of `app.py` into `docs/content.js` |
+| `docs/tutorial.js` | Browser port of the closed-form solver, NR, and the magnet toy |
+| `docs/figures.js` | Browser port of the Plotly figures and all the interaction |
+| `docs/selftest.html` | Drives the static page's real handlers and reports what they produced |
 | `assets/style.css` | All page styling; Python only configures the plots |
 | `assets/scroll passthrough.js` | Stops Plotly swallowing wheel events so the page scrolls over 3D plots |
 

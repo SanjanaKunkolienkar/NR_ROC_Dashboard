@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The power flow has two answers</title>
+<meta name="description" content="An interactive tutorial on alternate power-flow solutions, built on a two-bus system small enough to solve by hand.">
+<link rel="stylesheet" href="style.css">
+<script>
+  window.MathJax = {
+    tex: {
+      inlineMath: [['$', '$']],
+      displayMath: [['$$', '$$']]
+    },
+    options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre'] },
+    startup: { typeset: false }
+  };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" id="MathJax-script" async></script>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+</head>
+<body>
+<div class="page">
+<div class="container">
+
+  <header class="header">
+    <h1>The power flow has two answers</h1>
+  </header>
+
+  <!-- 01 ------------------------------------------------------------------ -->
+  <section class="section" id="section-1">
+    <div class="section-label">01 &middot; The question</div>
+    <div class="prose" data-md="INTRO_MD"></div>
+    <div class="btn-row">
+      <button class="btn btn--primary" id="next-1">Continue &rarr; Why there are two</button>
+    </div>
+  </section>
+
+  <!-- 02 ------------------------------------------------------------------ -->
+  <section class="section hidden" id="section-2">
+    <div class="section-label">02 &middot; Two answers</div>
+    <div class="prose" data-md="ALGEBRA_MD"></div>
+
+    <div class="slider-card">
+      <div class="slider-label">Line impedance</div>
+      <input type="range" id="tut-z-slider" min="0" max="7" step="1" value="2">
+      <div class="slider-ends"><span>strong line</span><span>weak line</span></div>
+      <div class="z-readout" id="tut-z-readout"></div>
+    </div>
+
+    <div class="solutions">
+      <div class="solutions__left">
+        <div class="plot-wrap"><div id="phasor-graph"></div></div>
+      </div>
+      <div class="solutions__right">
+        <div class="solution-table" id="solution-table"></div>
+      </div>
+    </div>
+
+    <div class="prose" data-md="ALGEBRA_AFTER_MD"></div>
+    <div class="btn-row">
+      <button class="btn btn--primary" id="next-2">Continue &rarr; When do they exist?</button>
+    </div>
+  </section>
+
+  <!-- 03 ------------------------------------------------------------------ -->
+  <section class="section hidden" id="section-3">
+    <div class="section-label">03 &middot; Existence</div>
+    <div class="prose" data-md="NOSE_MD"></div>
+
+    <div class="slider-card nose-controls">
+      <div class="nose-control">
+        <div class="slider-label">Line impedance</div>
+        <input type="range" id="nose-z-slider" min="0" max="7" step="1" value="2">
+        <div class="slider-ends"><span>strong line</span><span>weak line</span></div>
+      </div>
+      <div class="nose-control">
+        <div class="slider-label">Loading multiplier &lambda;</div>
+        <input type="range" id="nose-lambda-slider" min="0.05" max="1" step="0.01" value="1">
+        <div class="slider-ends"><span>light</span><span>specified</span></div>
+      </div>
+    </div>
+
+    <div class="plot-wrap"><div id="nose-graph"></div></div>
+    <div class="nose-readout" id="nose-readout"></div>
+
+    <div class="btn-row">
+      <button class="btn btn--primary" id="next-3">Continue &rarr; Which one do you get?</button>
+    </div>
+  </section>
+
+  <!-- 04 ------------------------------------------------------------------ -->
+  <section class="section hidden" id="section-4">
+    <div class="section-label">04 &middot; Which one</div>
+    <div class="prose" data-md="MAGNET_MD"></div>
+
+    <div class="plot-wrap"><div id="magnet-3d-graph" class="allow-scroll-zoom"></div></div>
+
+    <div class="card mt-5">
+      <div class="toy-title">The table, from above</div>
+      <div class="toy-caption">
+        Click anywhere to drop a ball. Every starting point in the blue region
+        rolls to A, every starting point in red rolls to B.
+      </div>
+      <div id="magnet-toy-graph"></div>
+      <div class="toy-status" id="magnet-toy-status">
+        Click anywhere on the table to drop a ball.
+      </div>
+      <div class="toy-sliders">
+        <div class="toy-slider toy-slider--a">
+          <label class="toy-slider-label" for="magnet-a-strength">Magnet A strength</label>
+          <input type="range" id="magnet-a-strength" min="0.2" max="2" step="0.05" value="1">
+        </div>
+        <div class="toy-slider toy-slider--b">
+          <label class="toy-slider-label" for="magnet-b-strength">Magnet B strength</label>
+          <input type="range" id="magnet-b-strength" min="0.2" max="2" step="0.05" value="1">
+        </div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn--primary" id="next-4">Continue &rarr; The convergence map</button>
+    </div>
+  </section>
+
+  <!-- 05 ------------------------------------------------------------------ -->
+  <section class="section hidden" id="section-5">
+    <div class="section-label">05 &middot; Explore</div>
+    <div class="prose" data-md="ROA_MD"></div>
+
+    <details class="collapsible">
+      <summary>How to use this tool</summary>
+      <div class="details-body"><div class="prose" data-md="HELP_MD"></div></div>
+    </details>
+
+    <div class="slider-card">
+      <div class="slider-label">Line impedance</div>
+      <input type="range" id="z-slider" min="0" max="63" step="1" value="0">
+      <div class="slider-ends"><span>low |Z|</span><span>high |Z|</span></div>
+      <div class="z-readout" id="roc-z-readout"></div>
+    </div>
+
+    <div class="lab">
+      <div class="lab__left">
+        <div class="card">
+          <div class="section-label">One-line</div>
+          <div id="oneline-graph"></div>
+        </div>
+      </div>
+      <div class="lab__right">
+        <div class="hint">
+          <span class="hint__text">
+            Click anywhere on the map to run Newton&ndash;Raphson from that
+            initial (V<sub>m</sub>, V<sub>a</sub>).
+          </span>
+          <button class="btn btn--ghost" id="clear-btn">Clear trace</button>
+        </div>
+        <div class="verdict verdict--idle" id="solution-verdict">No run yet.</div>
+        <div class="plot-wrap"><div id="roc-graph"></div></div>
+        <div class="plot-wrap mt-3"><div id="diag-graph"></div></div>
+      </div>
+    </div>
+
+    <details class="collapsible mt-5">
+      <summary>Show raw NR trace</summary>
+      <div class="details-body"><pre class="trace-output" id="trace-output"></pre></div>
+    </details>
+
+    <div class="static-note">
+      The convergence map is precomputed: each pixel is one Newton&ndash;Raphson
+      run from that starting point, 45&nbsp;000 runs per impedance. Everything
+      else on this page &mdash; both exact solutions, the nose curve, the magnet
+      toy, and the trace drawn when you click &mdash; is computed in your
+      browser as you interact.
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <p>
+      Source, and the Dash application this page was ported from:
+      <a href="https://github.com/SanjanaKunkolienkar/NR_ROC_Dashboard">github.com/SanjanaKunkolienkar/NR_ROC_Dashboard</a>
+    </p>
+  </footer>
+
+</div>
+</div>
+
+<script src="content.js"></script>
+<script src="tutorial.js"></script>
+<script src="figures.js"></script>
+</body>
+</html>

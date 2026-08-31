@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>harness</title>
+<style>
+  body { font: 13px/1.5 monospace; margin: 0; padding: 12px; }
+  #out { white-space: pre-wrap; }
+  iframe { width: 1400px; height: 700px; border: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<div id="out">running…</div>
+<iframe id="f" src="index.html"></iframe>
+<script>
+var out = document.getElementById('out');
+var lines = [];
+function log(s) { lines.push(s); out.textContent = lines.join('\n'); }
+
+var f = document.getElementById('f');
+f.addEventListener('load', function () {
+  var w = f.contentWindow, d = f.contentDocument;
+
+  // Reveal every section so the graphs get a real width, as the buttons do.
+  d.querySelectorAll('.section').forEach(function (s) { s.classList.remove('hidden'); });
+
+  var tries = 0;
+  var iv = setInterval(function () {
+    tries++;
+    var roc = d.getElementById('roc-graph');
+    var ready = roc && roc.data && roc.data.length;
+    if (!ready) {
+      if (tries > 120) { clearInterval(iv); log('FAIL: map never rendered'); }
+      return;
+    }
+    clearInterval(iv);
+
+    log('map traces: ' + roc.data.length);
+    log('heatmap zmin/zmax: ' + roc.data[0].zmin + ' / ' + roc.data[0].zmax);
+    log('star colours: ' + roc.data.slice(1, 3).map(function (t) {
+      return t.marker && t.marker.color;
+    }).join(', '));
+    log('z rows x cols: ' + roc.data[0].z.length + ' x ' + roc.data[0].z[0].length);
+    log('readout: ' + d.getElementById('roc-z-readout').textContent);
+    log('phasor traces: ' + (d.getElementById('phasor-graph').data || []).length);
+    log('nose traces: ' + (d.getElementById('nose-graph').data || []).length);
+    log('nose readout: ' + d.getElementById('nose-readout').textContent);
+    log('toy traces: ' + (d.getElementById('magnet-toy-graph').data || []).length);
+    log('3d traces: ' + (d.getElementById('magnet-3d-graph').data || []).length);
+    log('table rows: ' + d.querySelectorAll('#solution-table tbody tr').length);
+    log('');
+
+    // Drive the real click handler, the same event Plotly emits on a click.
+    [[0.95, -35.0], [1.05, 8.0], [0.12, 165.0]].forEach(function (pt) {
+      roc.emit('plotly_click', { points: [{ x: pt[1], y: pt[0] }] });
+      log('click Vm=' + pt[0] + ' Va=' + pt[1] + 'deg');
+      log('  verdict: ' + d.getElementById('solution-verdict').textContent);
+      log('  class:   ' + d.getElementById('solution-verdict').className);
+      var raw = d.getElementById('trace-output').textContent.split('\n');
+      log('  ' + raw[1] + ' | ' + raw[3]);
+      log('  diag traces: ' + (d.getElementById('diag-graph').data || []).length);
+    });
+
+    // And the magnet toy's click path.
+    var toy = d.getElementById('magnet-toy-graph');
+    toy.emit('plotly_click', { points: [{ x: -0.4, y: 0.5 }] });
+    log('');
+    log('toy click: ' + d.getElementById('magnet-toy-status').textContent);
+
+    // Clear button.
+    d.getElementById('clear-btn').click();
+    setTimeout(function () {
+      log('after clear: ' + d.getElementById('solution-verdict').textContent);
+      log('DONE');
+    }, 400);
+  }, 100);
+});
+</script>
+</body>
+</html>
