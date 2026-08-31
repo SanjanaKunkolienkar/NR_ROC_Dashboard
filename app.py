@@ -9,12 +9,50 @@ from roc_data_loader import load_data
 from magnet_viz import make_magnet_fig_3d
 
 from magnet_toy_2d import make_magnet_toy_fig, roll_ball
+from power_flow_solutions import (
+    admittance, solution_pair, solution_metrics, nose_curve, loading_limit,
+    classify_endpoint, normalize_solution,
+)
+
+
+# ==============================
+# Tutorial impedances
+#
+# Sections 01-04 teach the alternate-solution story from closed form, so they
+# use this self-contained ladder of line impedances and work with no data file
+# present. Only the convergence map in section 05 needs the precomputed .npz.
+# ==============================
+Z_TUTORIAL = [
+    0.010 + 0.10j,
+    0.015 + 0.15j,
+    0.020 + 0.20j,
+    0.030 + 0.25j,
+    0.040 + 0.30j,
+    0.060 + 0.35j,
+    0.080 + 0.42j,
+    0.100 + 0.50j,
+]
 
 
 # ==============================
 # Data
+#
+# The ROC map is precomputed and gitignored. Rather than crashing at import
+# when it is absent, the app drops the map and keeps the rest of the tutorial
+# working -- the closed-form sections need nothing but numpy.
 # ==============================
-Vm_range, Va_range, Z_values, Z_list, All_High, All_Low = load_data()
+try:
+    Vm_range, Va_range, Z_values, Z_list, All_High, All_Low = load_data()
+    HAVE_ROC_DATA = True
+    ROC_DATA_ERROR = ""
+except Exception as exc:                                    # noqa: BLE001
+    HAVE_ROC_DATA = False
+    ROC_DATA_ERROR = f"{type(exc).__name__}: {exc}"
+    Vm_range = np.linspace(0.05, 1.50, 2)
+    Va_range = np.deg2rad(np.linspace(-180.0, 180.0, 2))
+    Z_values, Z_list = [], list(Z_TUTORIAL)
+    All_High, All_Low = [], []
+
 Va_deg = np.rad2deg(Va_range)
 
 # ==============================
@@ -141,7 +179,36 @@ PLOT_LAYOUT_DEFAULTS = dict(
 )
 
 
+def make_missing_data_fig(height=600):
+    """Stand-in for the ROC map when the precomputed .npz is absent."""
+    fig = go.Figure()
+    fig.add_annotation(
+        text=(
+            "<span style='font-size:15px;color:#4a4a4a'>"
+            "<b>Convergence map unavailable</b></span>"
+            "<br><br><span style='font-size:13px;color:#7a7a7a'>"
+            "This section needs the precomputed grid at"
+            "<br><b>data/roc_data_with_masks.npz</b>, which is not in the "
+            "repository.<br><br>"
+            "Everything above runs from closed form and needs no data file."
+            "</span>"
+        ),
+        x=0.5, y=0.5, xref="paper", yref="paper",
+        xanchor="center", yanchor="middle", showarrow=False, align="center",
+    )
+    fig.update_layout(
+        **PLOT_LAYOUT_DEFAULTS,
+        height=height, hovermode=False,
+        xaxis=dict(visible=False), yaxis=dict(visible=False),
+        margin=dict(l=20, r=20, t=20, b=20),
+    )
+    return fig
+
+
 def make_roc_fig(z_idx, trace_points=None):
+    if not HAVE_ROC_DATA:
+        return make_missing_data_fig(ROC_H)
+
     Z = Z_list[z_idx]
     z = combined_map(z_idx)
     finite = z[np.isfinite(z)]
@@ -189,6 +256,30 @@ def make_roc_fig(z_idx, trace_points=None):
     )
 
     fig = go.Figure([heat])
+
+    # Mark where the two exact solutions actually are. The heatmap colors say
+    # *which* solution each start reaches; these markers say where those two
+    # solutions live, so the basins can be read as "pulling toward" them.
+    G_z, B_z = admittance(Z)
+    sol = solution_pair(G_z, B_z)
+    if sol["exists"]:
+        for key, color, label in (
+            ("high", COLOR_HIGH, "operational solution"),
+            ("low", COLOR_LOW, "alternative solution"),
+        ):
+            if sol[key] is None:
+                continue
+            vm_s, va_s = sol[key]
+            fig.add_trace(go.Scatter(
+                x=[wrap_deg(np.rad2deg(va_s))], y=[vm_s],
+                mode="markers",
+                marker=dict(size=17, symbol="star", color=color,
+                            line=dict(width=1.5, color="white")),
+                name=label,
+                hovertemplate=(f"<b>{label}</b><br>"
+                               f"Vm {vm_s:.4f} pu<br>"
+                               f"Va {np.rad2deg(va_s):+.2f}deg<extra></extra>"),
+            ))
 
     if trace_points:
         vm_raw = np.array([p[0] for p in trace_points], dtype=float)
@@ -265,6 +356,10 @@ def make_roc_fig(z_idx, trace_points=None):
 
 
 def make_oneline_figure(Vm, Va, G, B):
+    # NR frequently converges to the (-Vm, Va + pi) form of a solution, and
+    # its angle can wind through several turns. Same physical point, but it
+    # would print as "-0.390 pu" and "-797 deg" if shown raw.
+    Vm, Va = normalize_solution(Vm, Va)
     flows = compute_flows(Vm, Va, G, B)
     P12 = flows["P12"]
     x1, y1 = 0.15, 0.0
@@ -344,6 +439,226 @@ def make_oneline_figure(Vm, Va, G, B):
         showlegend=False,
     )
     return fig
+
+
+COLOR_HIGH = "#F26419"    # operational, high-voltage solution
+COLOR_LOW = "#6A4C93"     # alternative, low-voltage solution
+
+
+def make_phasor_figure(Z):
+    """
+    Both solutions drawn as voltage phasors, on one dial.
+
+    This is the picture that makes "two answers" concrete: one slack phasor,
+    and two candidate bus-2 phasors that are each an exact solution of the
+    same equations. The low-voltage one is visibly short and swung far round
+    -- which is precisely why it needs so much more current.
+    """
+    G, B = admittance(Z)
+    sol = solution_pair(G, B)
+
+    fig = go.Figure()
+
+    if not sol["exists"]:
+        fig.add_annotation(
+            text=("<span style='font-size:14px;color:#7a7a7a'>"
+                  "No solution exists at this impedance.<br>"
+                  "The line is too weak to carry the specified power.</span>"),
+            x=0.5, y=0.5, xref="paper", yref="paper", showarrow=False,
+        )
+        fig.update_layout(**PLOT_LAYOUT_DEFAULTS, height=380,
+                          xaxis=dict(visible=False), yaxis=dict(visible=False),
+                          margin=dict(l=20, r=20, t=20, b=20))
+        return fig
+
+    def phasor(Vm, Va, color, label, dash=None):
+        x, y = Vm * np.cos(Va), Vm * np.sin(Va)
+        fig.add_trace(go.Scatter(
+            x=[0, x], y=[0, y], mode="lines",
+            line=dict(width=3.5, color=color, dash=dash),
+            hoverinfo="skip", showlegend=False,
+        ))
+        fig.add_trace(go.Scatter(
+            x=[x], y=[y], mode="markers",
+            marker=dict(size=13, color=color,
+                        line=dict(width=2, color="white")),
+            name=label,
+            hovertemplate=(f"{label}<br>Vm %{{customdata[0]:.4f}} pu"
+                           f"<br>Va %{{customdata[1]:+.2f}}deg<extra></extra>"),
+            customdata=[[Vm, np.rad2deg(Va)]],
+            showlegend=True,
+        ))
+
+    # Unit circle for scale reference
+    th = np.linspace(0, 2 * np.pi, 200)
+    fig.add_trace(go.Scatter(
+        x=np.cos(th), y=np.sin(th), mode="lines",
+        line=dict(width=1, color="rgba(28,28,28,0.15)", dash="dot"),
+        hoverinfo="skip", showlegend=False,
+    ))
+
+    phasor(1.0, 0.0, INK, "V₁ slack (1∠0°)")
+    phasor(*sol["high"], COLOR_HIGH, "V₂ operational (high)")
+    phasor(*sol["low"], COLOR_LOW, "V₂ alternative (low)")
+
+    lim = max(1.25, sol["high"][0] * 1.15)
+    fig.update_layout(
+        **PLOT_LAYOUT_DEFAULTS,
+        height=380,
+        margin=dict(l=40, r=20, t=20, b=40),
+        xaxis=dict(range=[-lim, lim], title="real [pu]", zeroline=True,
+                   zerolinecolor=GRID_SOFT, showgrid=True,
+                   gridcolor=GRID_SOFT, scaleanchor="y", scaleratio=1,
+                   tickfont=dict(size=11, color=INK_SOFT)),
+        yaxis=dict(range=[-lim, lim], title="imag [pu]", zeroline=True,
+                   zerolinecolor=GRID_SOFT, showgrid=True,
+                   gridcolor=GRID_SOFT,
+                   tickfont=dict(size=11, color=INK_SOFT)),
+        legend=dict(orientation="h", yanchor="bottom", y=1.01,
+                    xanchor="center", x=0.5, font=dict(size=11),
+                    bgcolor="rgba(0,0,0,0)"),
+    )
+    return fig
+
+
+def make_nose_figure(Z, lam_now=1.0):
+    """
+    The PV / nose curve: both solution branches against loading.
+
+    The upper branch is the operational solution, the lower one the
+    alternative. Following either toward the nose shows them approaching each
+    other until they meet and vanish together. That collision *is* voltage
+    collapse -- not the voltage falling to zero, but the two answers running
+    out of room to be different.
+    """
+    G, B = admittance(Z)
+    lam, vm_high, vm_low, lam_max = nose_curve(G, B)
+
+    fig = go.Figure()
+
+    fig.add_trace(go.Scatter(
+        x=lam, y=vm_high, mode="lines", name="operational (high V)",
+        line=dict(width=3, color=COLOR_HIGH),
+        hovertemplate="load ×%{x:.3f}<br>Vm %{y:.4f} pu<extra></extra>",
+    ))
+    fig.add_trace(go.Scatter(
+        x=lam, y=vm_low, mode="lines", name="alternative (low V)",
+        line=dict(width=3, color=COLOR_LOW),
+        hovertemplate="load ×%{x:.3f}<br>Vm %{y:.4f} pu<extra></extra>",
+    ))
+
+    # The nose itself
+    finite = np.isfinite(vm_high)
+    if np.any(finite):
+        x_nose = float(lam[finite][-1])
+        y_nose = float(vm_high[finite][-1])
+        fig.add_trace(go.Scatter(
+            x=[x_nose], y=[y_nose], mode="markers+text",
+            marker=dict(size=13, color=INK, symbol="circle",
+                        line=dict(width=2, color="white")),
+            text=["  collapse"], textposition="middle right",
+            textfont=dict(size=11, color=INK_SOFT),
+            name="collapse point",
+            hovertemplate=(f"Both solutions meet here<br>"
+                           f"load ×{x_nose:.4f}<extra></extra>"),
+            showlegend=False,
+        ))
+
+    # Where we are now
+    sol_now = solution_pair(G, B, lam_now * P_SPEC, lam_now * Q_SPEC)
+    if sol_now["exists"]:
+        fig.add_trace(go.Scatter(
+            x=[lam_now, lam_now],
+            y=[sol_now["high"][0], sol_now["low"][0]],
+            mode="markers",
+            marker=dict(size=11, color=[COLOR_HIGH, COLOR_LOW],
+                        symbol="diamond",
+                        line=dict(width=2, color="white")),
+            name="current loading", showlegend=False,
+            hovertemplate="load ×%{x:.3f}<br>Vm %{y:.4f} pu<extra></extra>",
+        ))
+        fig.add_shape(type="line", x0=lam_now, x1=lam_now,
+                      y0=0, y1=sol_now["high"][0],
+                      line=dict(color=INK_MUTED, width=1, dash="dot"))
+
+    fig.update_layout(
+        **PLOT_LAYOUT_DEFAULTS,
+        height=400,
+        margin=dict(l=60, r=20, t=20, b=55),
+        xaxis=dict(title="loading multiplier  λ  (×  specified P, Q)",
+                   showgrid=True, gridcolor=GRID_SOFT, zeroline=False,
+                   tickfont=dict(size=11, color=INK_SOFT),
+                   title_font=dict(size=12, color=INK_SOFT)),
+        yaxis=dict(title="V₂ magnitude  [pu]", rangemode="tozero",
+                   showgrid=True, gridcolor=GRID_SOFT, zeroline=False,
+                   tickfont=dict(size=11, color=INK_SOFT),
+                   title_font=dict(size=12, color=INK_SOFT)),
+        legend=dict(orientation="h", yanchor="bottom", y=1.01,
+                    xanchor="center", x=0.5, font=dict(size=11),
+                    bgcolor="rgba(0,0,0,0)"),
+        hovermode="x unified",
+    )
+    return fig
+
+
+def make_solution_table(Z):
+    """
+    Side-by-side numbers for the two solutions.
+
+    An HTML table rather than a Plotly one: it is text, it should be
+    selectable, and CSS already styles the rest of the page.
+    """
+    G, B = admittance(Z)
+    sol = solution_pair(G, B)
+
+    if not sol["exists"]:
+        return html.P(
+            "No solution exists at this impedance — the line cannot carry "
+            "the specified power at any voltage.",
+            className="solution-empty",
+        )
+
+    hi = solution_metrics(*sol["high"], G, B)
+    lo = solution_metrics(*sol["low"], G, B)
+
+    rows = [
+        ("Voltage magnitude V₂", f"{hi['Vm']:.4f} pu", f"{lo['Vm']:.4f} pu"),
+        ("Voltage angle ∠V₂", f"{np.rad2deg(hi['Va']):+.2f}°",
+         f"{np.rad2deg(lo['Va']):+.2f}°"),
+        ("Line current |I|", f"{hi['I_mag']:.3f} pu", f"{lo['I_mag']:.3f} pu"),
+        ("Real power lost in line", f"{hi['loss']:.4f} pu",
+         f"{lo['loss']:.4f} pu"),
+    ]
+
+    ratio = lo["I_mag"] / hi["I_mag"] if hi["I_mag"] > 0 else float("nan")
+
+    return html.Div(
+        [
+            html.Table(
+                [
+                    html.Thead(html.Tr([
+                        html.Th(""),
+                        html.Th("Operational", className="col-high"),
+                        html.Th("Alternative", className="col-low"),
+                    ])),
+                    html.Tbody([
+                        html.Tr([
+                            html.Td(label),
+                            html.Td(a, className="num col-high"),
+                            html.Td(b, className="num col-low"),
+                        ]) for label, a, b in rows
+                    ]),
+                ],
+                className="solution-table",
+            ),
+            html.P(
+                f"Both rows solve the same equations exactly. The alternative "
+                f"solution delivers identical power while drawing "
+                f"{ratio:.1f}× the current.",
+                className="solution-note",
+            ),
+        ]
+    )
 
 
 def make_diag_figure(store):
@@ -438,76 +753,156 @@ def make_diag_figure(store):
 # ==============================
 # Markdown content blocks
 # ==============================
-INTRO_MD = """
-### What is this?
+INTRO_MD = r"""
+### A question with more than one answer
 
-This page is an interactive look at how the **Newton–Raphson** algorithm
-finds solutions to the power-flow equations of a simple two-bus system.
+Solve $x^2 = 4$ and nobody is surprised that there are two answers. Solve a
+**power flow** and the same thing happens — but here it matters, because the
+answers are operating points of a real network, and one of them is a place you
+never want the system to be.
 
-Instead of just giving a final answer, the tool lets you see **where**
-Newton–Raphson converges, **where it fails**, and **which** solution it
-finds when more than one exists.
+This page is about that fact: where the extra solutions come from, when they
+exist, and why the algorithm you use to find them can quietly hand you the
+wrong one.
 
 ---
 
-#### The two-bus system
+#### The system
 
-- **Bus 1** — slack bus, fixed voltage and angle.
-- **Bus 2** — PQ bus, specified$P$ and$Q$.
-- One transmission line of impedance$Z = R + jX$.
+Two buses and one line — the smallest network that still has the problem:
 
-The unknowns are the voltage magnitude$V_2$ and angle$\\theta_2$
-at bus 2. They are linked to$P$ and$Q$ by nonlinear equations.
+- **Bus 1** — slack, held at $1\angle 0^\circ$.
+- **Bus 2** — specified complex power, $P$ and $Q$ fixed.
+- One line of impedance $Z = R + jX$, admittance $y = 1/Z = G + jB$.
 
-#### How Newton–Raphson works
+The unknowns are the voltage magnitude $V_2$ and angle $\theta_2$ at bus 2,
+tied to $P$ and $Q$ by two nonlinear equations:
 
-1. Start from an initial guess$(V_2^{(0)}, \\theta_2^{(0)})$.
-2. Linearize the equations around the guess.
-3. Solve a small linear system for the correction.
-4. Update and repeat until the mismatch is small.
+$$P = V_2\,(G\cos\theta_2 + B\sin\theta_2) - V_2^2\,G$$
+$$Q = V_2\,(G\sin\theta_2 - B\cos\theta_2) + V_2^2\,B$$
 
-Whether it succeeds — and *which* solution it finds — depends strongly
-on where you start. That's the story of this page.
+Two equations, two unknowns. It looks like it should have one answer.
+
+It has two.
 """
 
-MAGNET_MD = """
-### A physical analogy
+ALGEBRA_MD = r"""
+### Two answers, and both are exactly right
 
-Imagine two magnets hidden under a smooth table. Drop a steel ball
-anywhere on the surface and it rolls toward whichever magnet pulls
-hardest. Every starting position belongs to one **basin of attraction**
-or the other.
+You do not need an iterative solver to see the second solution — for two
+buses the equations collapse by hand.
 
-Newton–Raphson behaves the same way. The **high-voltage** solution acts
-like one magnet; the **low-voltage** solution acts like the other.
-The Region of Convergence map you'll see next is just this picture,
-with bus voltage and angle on the axes instead of$x$ and$y$.
+Treat $\cos\theta_2$ and $\sin\theta_2$ as the unknowns. The two equations are
+then *linear* in them:
+
+$$\begin{bmatrix} V_2 G & V_2 B \\ -V_2 B & V_2 G \end{bmatrix}
+\begin{bmatrix} \cos\theta_2 \\ \sin\theta_2 \end{bmatrix} =
+\begin{bmatrix} P + V_2^2 G \\ Q - V_2^2 B \end{bmatrix}$$
+
+That matrix is a scaled rotation, so it always inverts. Solve it, then impose
+the one fact you have not used yet — $\cos^2\theta_2 + \sin^2\theta_2 = 1$.
+The cross terms cancel and everything reduces to a **quadratic** in
+$u = V_2^2$:
+
+$$|y|^2\,u^2 \;+\; \bigl[\,2(PG - QB) - |y|^2\,\bigr]\,u \;+\; (P^2 + Q^2) \;=\; 0$$
+
+A quadratic has two roots. Both are positive, so both give a real voltage
+magnitude, and each comes with its own angle. **Two complete, exact solutions
+— always.**
+
+The larger root is the **operational** solution: the healthy one, near nominal
+voltage. The smaller is the **alternative** solution: low voltage, wide angle.
+It is not an artifact, not a numerical error, and not something a better solver
+would eliminate. It is a genuine root of the physics.
+
+Pick an impedance below and look at both.
+"""
+
+ALGEBRA_AFTER_MD = r"""
+Notice the last two rows. Both solutions deliver **exactly the same $P$ and
+$Q$** to bus 2 — that was the specification, and both satisfy it to machine
+precision. What separates them is *how much current it takes*.
+
+The alternative solution does the same job at a fraction of the voltage, so it
+needs several times the current, and burns far more real power in the line to
+get there. That is what makes it operationally unacceptable while remaining
+mathematically impeccable: overloaded conductors, collapsed voltage, and a
+system with no margin left.
+"""
+
+NOSE_MD = r"""
+### Where the second solution comes from — and where both go
+
+The discriminant of that quadratic decides everything:
+
+$$\Delta \;=\; \bigl[\,2(PG - QB) - |y|^2\,\bigr]^2 \;-\; 4\,|y|^2\,(P^2+Q^2)$$
+
+- $\Delta > 0$ — **two** distinct solutions.
+- $\Delta = 0$ — the two solutions **collide** into one.
+- $\Delta < 0$ — **no** solution exists. The line cannot carry the power at
+  any voltage whatsoever.
+
+Now scale the specified power by a loading multiplier $\lambda$ and watch what
+happens. The plot below traces both roots as $\lambda$ grows: the operational
+branch and the alternative branch, moving steadily toward each other until
+they meet.
+
+That meeting point is **voltage collapse** — and it is worth being precise
+about what collapse actually is. It is *not* the voltage sagging to zero. It
+is the two solutions running out of room to be different from each other.
+Past the nose there is no operating point at all, because the quadratic has no
+real roots left.
+
+The alternative solution is not a curiosity, then. It is the other half of a
+pair, and the distance between the two is exactly your margin to collapse.
+"""
+
+MAGNET_MD = r"""
+### So which one does the solver actually find?
+
+Two solutions exist. An algorithm returns one of them. Which?
+
+Imagine two magnets hidden under a smooth table. Drop a steel ball anywhere on
+the surface and it rolls toward whichever magnet pulls hardest. Every starting
+position belongs to one **basin of attraction** or the other, and the boundary
+between them can be intricate.
+
+Newton–Raphson behaves the same way. The operational solution acts as one
+magnet, the alternative solution as the other, and **your initial guess decides
+which basin you are in**. Nothing about the algorithm prefers the sensible
+answer — it simply runs downhill from where you put it.
 """
 
 ROA_MD = r"""
-### Basins of attraction for power flow
+### The convergence map
 
-The **region of attraction** is the set of starting guesses for which
-Newton–Raphson converges to a particular solution.
-
-In the figure below, each pixel is a starting$(V_a, V_m)$ pair,
-colored by which solution NR converges to:
+Now the same picture for the real problem. Each pixel is a starting guess
+$(\theta_2, V_2)$, colored by which solution Newton–Raphson reaches from
+there:
 
 - **Orange** — converges to the **operational** (high-voltage) solution.
-- **Purple** — converges to an **alternative** (low-voltage) solution.
+- **Purple** — converges to the **alternative** (low-voltage) solution.
 
-This is a real risk in practice: NR can land on a mathematically valid
-but operationally undesirable low-voltage solution, just because the
-initial guess was on the wrong side of the basin boundary.
+The two ★ markers show where those solutions actually sit — the same two roots
+of the quadratic, now plotted on the map their basins fill. Color intensity is
+the iteration count, so you can also see where convergence is slow.
+
+Read the boundary carefully. It is not a tidy line: near it, two starting
+guesses a hair apart end up at completely different operating points. A flat
+start of $1\angle 0^\circ$ usually lands in the orange basin, which is why it
+is the standard initialization — but "usually" is doing real work in that
+sentence, and it fails exactly when the system is stressed and you most need
+the answer.
 """
 
-HELP_MD = """
+HELP_MD = r"""
 1. **Pick** a line impedance with the slider.
 2. **Click** anywhere on the map to start Newton–Raphson from that
-  $(V_m, V_a)$ guess.
-3. The one-line diagram (left) updates to the final operating point.
-4. Diagnostic plots below the map show mismatch, step size, and Jacobian
-   conditioning at each iteration.
+   $(V_2, \theta_2)$ guess.
+3. The readout names **which solution** you landed on — or reports failure.
+4. The one-line diagram (left) updates to that operating point.
+5. Diagnostics below show mismatch, step size, and Jacobian conditioning at
+   each iteration. Watch $\mathrm{cond}(J)$ climb when a run struggles.
 """
 
 
@@ -522,11 +917,14 @@ def md(text):
 def build_header():
     return html.Header(
         [
-            html.H1("Newton–Raphson and the geometry of power-flow solutions"),
+            html.H1("The power flow has two answers"),
             html.P(
-                "An interactive look at convergence basins, alternative "
-                "solutions, and where the algorithm goes wrong — all on "
-                "a two-bus system simple enough to see end-to-end.",
+                "Every power-flow problem hides a second solution: same "
+                "power delivered, far lower voltage, perfectly valid "
+                "mathematics. This is where it comes from, when it exists, "
+                "and why Newton–Raphson will hand it to you without warning "
+                "— worked end to end on a two-bus system small enough to "
+                "solve by hand.",
                 className="subtitle",
             ),
         ],
@@ -534,21 +932,177 @@ def build_header():
     )
 
 
+def z_slider(slider_id, default=2):
+    """Impedance ladder shared by the closed-form tutorial sections."""
+    return dcc.Slider(
+        id=slider_id,
+        min=0, max=len(Z_TUTORIAL) - 1, step=1, value=default,
+        marks={
+            0: {"label": "strong line"},
+            len(Z_TUTORIAL) - 1: {"label": "weak line"},
+        },
+        tooltip={"placement": "bottom", "always_visible": False},
+    )
+
+
 def build_intro_section():
     return html.Section(
         [
-            html.Div("01 · Setup", className="section-label"),
+            html.Div("01 · The question", className="section-label"),
             md(INTRO_MD),
+            html.Div(
+                [
+                    html.Button(
+                        "Continue → Why there are two",
+                        id="next-1",
+                        className="btn btn--primary",
+                    ),
+                ],
+                className="btn-row",
+            ),
         ],
         id="section-1",
         className="section",
     )
 
 
+def build_algebra_section():
+    return html.Section(
+        [
+            html.Div("02 · Two answers", className="section-label"),
+            md(ALGEBRA_MD),
+
+            html.Div(
+                [
+                    html.Div("Line impedance", className="slider-label"),
+                    z_slider("tut-z-slider"),
+                    html.Div(id="tut-z-readout", className="z-readout"),
+                ],
+                className="slider-card",
+            ),
+
+            html.Div(
+                [
+                    html.Div(
+                        dcc.Graph(
+                            id="phasor-graph",
+                            config={"displaylogo": False,
+                                    "displayModeBar": False},
+                        ),
+                        className="solutions__left",
+                    ),
+                    html.Div(
+                        id="solution-table",
+                        className="solutions__right",
+                    ),
+                ],
+                className="solutions card card--feature",
+            ),
+
+            md(ALGEBRA_AFTER_MD),
+
+            html.Div(
+                [
+                    html.Button(
+                        "Continue → When do they exist?",
+                        id="next-2",
+                        className="btn btn--primary",
+                    ),
+                ],
+                className="btn-row",
+            ),
+        ],
+        id="section-2",
+        className="section hidden",
+    )
+
+
+def build_nose_section():
+    return html.Section(
+        [
+            html.Div("03 · Existence", className="section-label"),
+            md(NOSE_MD),
+
+            html.Div(
+                [
+                    html.Div(
+                        [
+                            html.Div("Line impedance", className="slider-label"),
+                            z_slider("nose-z-slider"),
+                        ],
+                        className="nose-control",
+                    ),
+                    html.Div(
+                        [
+                            html.Div("Loading multiplier  λ",
+                                     className="slider-label"),
+                            dcc.Slider(
+                                id="nose-lambda-slider",
+                                min=0.05, max=1.0, step=0.01, value=1.0,
+                                marks={0.05: {"label": "light"},
+                                       1.0: {"label": "specified"}},
+                                tooltip={"placement": "bottom",
+                                         "always_visible": True},
+                            ),
+                        ],
+                        className="nose-control",
+                    ),
+                ],
+                className="slider-card nose-controls",
+            ),
+
+            html.Div(
+                dcc.Graph(
+                    id="nose-graph",
+                    config={"displaylogo": False, "displayModeBar": False},
+                ),
+                className="card card--feature",
+            ),
+
+            html.Div(id="nose-readout", className="nose-readout"),
+
+            html.Details(
+                [
+                    html.Summary("Why the margin matters"),
+                    html.Div(
+                        md(
+                            r"""
+The gap between the two branches is a **distance to collapse**, and it is
+measurable. Operators track it under names like *voltage stability margin*
+— how much more load the system could take before the two solutions merge
+and the operating point ceases to exist.
+
+Drag the impedance toward a weaker line and watch the whole curve shrink:
+the nose arrives at a much lower $\lambda$. A weak line collapses sooner,
+which is the quantitative version of "this corridor is the constraint".
+"""
+                        ),
+                        className="details-body",
+                    ),
+                ],
+                className="collapsible mt-5",
+            ),
+
+            html.Div(
+                [
+                    html.Button(
+                        "Continue → Which one do you get?",
+                        id="next-3",
+                        className="btn btn--primary",
+                    ),
+                ],
+                className="btn-row",
+            ),
+        ],
+        id="section-3",
+        className="section hidden",
+    )
+
+
 def build_magnet_section():
     return html.Section(
         [
-            html.Div("02 · Intuition", className="section-label"),
+            html.Div("04 · Which one", className="section-label"),
             md(MAGNET_MD),
 
             # 3D visualization (unchanged)
@@ -686,43 +1240,15 @@ def build_magnet_section():
             html.Div(
                 [
                     html.Button(
-                        "Continue → Region of attraction",
-                        id="next-1",
+                        "Continue → The convergence map",
+                        id="next-4",
                         className="btn btn--primary",
                     ),
                 ],
                 className="btn-row",
             ),
         ],
-        id="section-2-intro",
-        className="section",
-    )
-
-
-def build_roa_section():
-    return html.Section(
-        [
-            html.Div("03 · Theory", className="section-label"),
-            md(ROA_MD),
-            html.Img(src="/assets/roa_example.png", className="figure-static"),
-            html.P(
-                "Below, you can explore this for yourself — pick an "
-                "impedance, click anywhere on the map, and watch "
-                "Newton–Raphson find a solution.",
-                className="bridge",
-            ),
-            html.Div(
-                [
-                    html.Button(
-                        "Continue → Interactive explorer",
-                        id="next-2",
-                        className="btn btn--primary",
-                    ),
-                ],
-                className="btn-row",
-            ),
-        ],
-        id="section-2",
+        id="section-4",
         className="section hidden",
     )
 
@@ -730,7 +1256,8 @@ def build_roa_section():
 def build_lab_section():
     return html.Section(
         [
-            html.Div("04 · Explore", className="section-label"),
+            html.Div("05 · Explore", className="section-label"),
+            md(ROA_MD),
 
             html.Details(
                 [
@@ -798,6 +1325,14 @@ def build_lab_section():
                                 ],
                                 className="hint",
                             ),
+                            # Names the solution that was actually reached --
+                            # the payoff of the whole tutorial, so it gets its
+                            # own line rather than hiding in the raw trace.
+                            html.Div(
+                                id="solution-verdict",
+                                className="verdict verdict--idle",
+                                children="No run yet.",
+                            ),
                             html.Div(
                                 dcc.Graph(
                                     id="roc-graph",
@@ -843,7 +1378,7 @@ def build_lab_section():
                 className="collapsible mt-5",
             ),
         ],
-        id="section-3",
+        id="section-5",
         className="section hidden",
     )
 
@@ -852,7 +1387,7 @@ def build_lab_section():
 # App
 # ==============================
 app = dash.Dash(__name__)
-app.title = "Newton–Raphson Region of Convergence Viewer"
+app.title = "The power flow has two answers"
 
 app.layout = html.Div(
     [
@@ -860,8 +1395,9 @@ app.layout = html.Div(
             [
                 build_header(),
                 build_intro_section(),
+                build_algebra_section(),
+                build_nose_section(),
                 build_magnet_section(),
-                build_roa_section(),
                 build_lab_section(),
                 dcc.Store(id="trace-store"),
                 dcc.Store(id="step-store", data=1),
@@ -941,6 +1477,8 @@ def magnet_toy_update(clickData, sa, sb, store):
     Output("roc-graph", "figure"),
     Output("trace-output", "children"),
     Output("trace-store", "data"),
+    Output("solution-verdict", "children"),
+    Output("solution-verdict", "className"),
     Input("z-slider", "value"),
     Input("roc-graph", "clickData"),
     Input("clear-btn", "n_clicks"),
@@ -949,12 +1487,22 @@ def build_roc_and_trace(z_idx, clickData, _clear):
     ctx = dash.callback_context
     trigger = ctx.triggered[0]["prop_id"].split(".")[0] if ctx.triggered else ""
 
+    idle = ("No run yet.", "verdict verdict--idle")
+
+    if not HAVE_ROC_DATA:
+        return (make_roc_fig(z_idx, None),
+                "The convergence map needs data/roc_data_with_masks.npz, "
+                "which is not present.\n\nSections 01-04 above are unaffected "
+                "— they run entirely from closed form.",
+                None, "Map data unavailable.", "verdict verdict--idle")
+
     if trigger == "clear-btn":
-        return make_roc_fig(z_idx, None), "Trace cleared.", None
+        return make_roc_fig(z_idx, None), "Trace cleared.", None, *idle
 
     info = "No trace yet. Click the map above to run Newton–Raphson."
     trace_points = None
     store = None
+    verdict, verdict_cls = idle
 
     if trigger == "roc-graph" and clickData:
         va_deg_click = clickData["points"][0]["x"]
@@ -968,9 +1516,35 @@ def build_roc_and_trace(z_idx, clickData, _clear):
         trace_points, success = honest_NR_trace(Vm0, Va0, G, B)
         store = compute_trace_diagnostics(trace_points, G, B)
 
+        # Name the destination. This is the whole point of the tutorial:
+        # a converged run is not automatically the *right* answer.
+        vm_end, va_end = normalize_solution(*trace_points[-1])
+        which = classify_endpoint(vm_end, va_end, G, B) if success else None
+
+        if which == "high":
+            verdict = (f"Converged to the OPERATIONAL solution — "
+                       f"{vm_end:.4f} pu at {np.rad2deg(va_end):+.2f}°, "
+                       f"in {len(trace_points) - 1} iterations.")
+            verdict_cls = "verdict verdict--high"
+        elif which == "low":
+            verdict = (f"Converged to the ALTERNATIVE solution — "
+                       f"{vm_end:.4f} pu at {np.rad2deg(va_end):+.2f}°. "
+                       f"Valid mathematically, unusable operationally.")
+            verdict_cls = "verdict verdict--low"
+        elif success:
+            verdict = (f"Converged to {vm_end:.4f} pu at "
+                       f"{np.rad2deg(va_end):+.2f}°, which matches neither "
+                       f"closed-form solution.")
+            verdict_cls = "verdict verdict--odd"
+        else:
+            verdict = (f"Did not converge within {len(trace_points) - 1} "
+                       f"iterations — this start has no answer to give.")
+            verdict_cls = "verdict verdict--fail"
+
         lines = [
             f"Initial guess  →  Vm = {Vm0:.4f},  Va = {wrap_deg(va_deg_click):.2f}°",
             f"Convergence    →  {'SUCCESS' if success else 'FAIL'}",
+            f"Solution found →  {which or ('none matched' if success else 'n/a')}",
             f"Iterations     →  {len(trace_points)}",
             "",
             "  step       Vm           Va°",
@@ -978,9 +1552,19 @@ def build_roc_and_trace(z_idx, clickData, _clear):
         ]
         for i, (vm, va) in enumerate(trace_points):
             lines.append(f"  {i:>3d}   {vm:>10.6f}   {wrap_deg(np.rad2deg(va)):>10.4f}")
+
+        # NR often lands on the (-Vm, Va+pi) form; say so rather than letting
+        # a negative magnitude in the table look like a bug.
+        if trace_points[-1][0] < 0:
+            lines += [
+                "",
+                "Note: the raw endpoint has a negative magnitude. That is the",
+                "same operating point written as (-Vm, Va + 180°); normalized",
+                f"it is {vm_end:.6f} pu at {np.rad2deg(va_end):+.4f}°.",
+            ]
         info = "\n".join(lines)
 
-    return make_roc_fig(z_idx, trace_points), info, store
+    return make_roc_fig(z_idx, trace_points), info, store, verdict, verdict_cls
 
 
 @app.callback(
@@ -1011,28 +1595,81 @@ def update_diag_graph(store):
 
 
 @app.callback(
+    Output("phasor-graph", "figure"),
+    Output("solution-table", "children"),
+    Output("tut-z-readout", "children"),
+    Input("tut-z-slider", "value"),
+)
+def update_solution_pair(z_idx):
+    """Section 02: both closed-form solutions for the chosen impedance."""
+    Z = Z_TUTORIAL[int(z_idx)]
+    G, B = admittance(Z)
+    readout = (
+        f"Z = {Z.real:.3f} + j{Z.imag:.3f} pu   ·   "
+        f"G = {G:+.3f}, B = {B:+.3f}"
+    )
+    return make_phasor_figure(Z), make_solution_table(Z), readout
+
+
+@app.callback(
+    Output("nose-graph", "figure"),
+    Output("nose-readout", "children"),
+    Input("nose-z-slider", "value"),
+    Input("nose-lambda-slider", "value"),
+)
+def update_nose(z_idx, lam):
+    """Section 03: the loading sweep and the distance to collapse."""
+    Z = Z_TUTORIAL[int(z_idx)]
+    G, B = admittance(Z)
+    lam = float(lam)
+
+    lam_max = loading_limit(G, B)
+    sol = solution_pair(G, B, lam * P_SPEC, lam * Q_SPEC)
+
+    if lam_max is None:
+        text = "No collapse point found for this impedance."
+    elif not sol["exists"]:
+        text = (
+            f"At λ = {lam:.2f} there is no solution at all — "
+            f"this line collapses at λ = {lam_max:.3f}."
+        )
+    else:
+        gap = sol["high"][0] - sol["low"][0]
+        margin = 100.0 * (lam_max - lam) / lam_max
+        text = (
+            f"At λ = {lam:.2f} the two solutions sit {gap:.3f} pu apart. "
+            f"Collapse is at λ = {lam_max:.3f} — a margin of {margin:.0f}%."
+        )
+    return make_nose_figure(Z, lam), text
+
+
+@app.callback(
     Output("section-2", "className"),
     Output("section-3", "className"),
+    Output("section-4", "className"),
+    Output("section-5", "className"),
     Output("step-store", "data"),
     Input("next-1", "n_clicks"),
     Input("next-2", "n_clicks"),
+    Input("next-3", "n_clicks"),
+    Input("next-4", "n_clicks"),
     State("step-store", "data"),
 )
-def advance_steps(n1, n2, step):
+def advance_steps(n1, n2, n3, n4, step):
     if step is None:
         step = 1
 
     ctx = dash.callback_context
     if ctx.triggered:
         trig = ctx.triggered[0]["prop_id"].split(".")[0]
-        if trig == "next-1":
-            step = max(step, 2)
-        elif trig == "next-2":
-            step = max(step, 3)
+        reached = {"next-1": 2, "next-2": 3, "next-3": 4, "next-4": 5}
+        if trig in reached:
+            step = max(step, reached[trig])
 
-    cls2 = "section" if step >= 2 else "section hidden"
-    cls3 = "section" if step >= 3 else "section hidden"
-    return cls2, cls3, step
+    def cls(n):
+        return "section" if step >= n else "section hidden"
+
+    return cls(2), cls(3), cls(4), cls(5), step
 
 
 # Smooth scroll to current section
@@ -1040,8 +1677,7 @@ app.clientside_callback(
     """
     function(step) {
         if (!step) { return ''; }
-        var ids = {1: 'section-1', 2: 'section-2', 3: 'section-3'};
-        var el = document.getElementById(ids[step]);
+        var el = document.getElementById('section-' + step);
         if (el && el.scrollIntoView) {
             setTimeout(function() {
                 el.scrollIntoView({behavior: 'smooth', block: 'start'});
