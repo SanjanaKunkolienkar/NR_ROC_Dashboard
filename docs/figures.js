@@ -52,15 +52,41 @@ function renderMarkdownWithMath(src) {
   });
 }
 
+/*
+ * Typeset once MathJax is actually available.
+ *
+ * The MathJax script is loaded with `async` and the page sets
+ * startup.typeset = false, so MathJax never typesets of its own accord -- this
+ * is the only thing that asks it to. On a warm cache it has usually replaced
+ * window.MathJax (its config object) with the real API before DOMContentLoaded,
+ * but on a cold cache it has not, and a bare `if (window.MathJax.typesetPromise)`
+ * guard then skips silently and leaves raw $$...$$ on screen for exactly the
+ * first-time visitors who matter. Wait for it instead of testing once.
+ */
+function typesetMath(attempt) {
+  attempt = attempt || 0;
+  var mj = window.MathJax;
+  var ready = mj && mj.startup && mj.startup.promise;
+  if (!ready) {
+    if (attempt > 400) {          // ~20 s; the CDN is not coming
+      console.error('MathJax never loaded; equations left as source');
+      return;
+    }
+    setTimeout(function () { typesetMath(attempt + 1); }, 50);
+    return;
+  }
+  mj.startup.promise
+    .then(function () { return mj.typesetPromise(); })
+    .catch(function (err) { console.error('MathJax typeset failed', err); });
+}
+
 function renderProse() {
   document.querySelectorAll('[data-md]').forEach(function (el) {
     var key = el.getAttribute('data-md');
     if (C[key] === undefined) return;
     el.innerHTML = renderMarkdownWithMath(C[key]);
   });
-  if (window.MathJax && window.MathJax.typesetPromise) {
-    window.MathJax.typesetPromise();
-  }
+  typesetMath();
 }
 
 // --------------------------------------------------- 02: phasors and table
