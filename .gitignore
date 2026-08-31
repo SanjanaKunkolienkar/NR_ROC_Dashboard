@@ -1,6 +1,7 @@
 .venv/
 .venv1/
-data/
+data/*
+!data/roc_map_packed.npz
 __pycache__/
 *.py[cod]
 CLAUDE.md
