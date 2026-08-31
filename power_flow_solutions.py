@@ -65,8 +65,8 @@ Q_SPEC = -1.0
 
 
 # ----- Palette (matched to the ROC map and the magnet toy) ------------------
-COLOR_HIGH = "#F26419"   # orange - operational, high-voltage solution
-COLOR_LOW = "#6A4C93"    # purple - alternative, low-voltage solution
+COLOR_HIGH = "#1F77B4"   # blue - operational, high-voltage solution
+COLOR_LOW = "#C62828"    # red  - alternative, low-voltage solution
 
 
 def admittance(Z):

@@ -62,9 +62,15 @@ INK = "#1c1c1c"
 INK_SOFT = "#4a4a4a"
 INK_MUTED = "#7a7a7a"
 GRID_SOFT = "rgba(28, 28, 28, 0.06)"
-ACCENT = "#4B0082"
-ACCENT_WARM = "#F26419"
+ACCENT = "#1F4E79"        # navy - UI and structural plot elements
+ACCENT_WARM = "#E07B39"   # muted orange - secondary highlight
+ACCENT_MUTED = "#7F7F7F"  # gray - tertiary series
 
+# The convergence map keeps its original purple-to-orange scale. It is the
+# centrepiece figure and is deliberately exempt from the blue/red palette used
+# by the other plots. The sign of `combined_map` carries basin identity, so
+# position 0.0 is the alternative solution and 1.0 the operational one, with
+# magnitude standing for iteration count.
 CUSTOM_COLORSCALE = [
     [0.00, "#4B0082"],
     [0.20, "#6A4C93"],
@@ -75,11 +81,18 @@ CUSTOM_COLORSCALE = [
     [1.00, "#B23A00"],
 ]
 
+# Solution markers drawn *on* the convergence map, matched to that map's own
+# scale rather than to COLOR_HIGH / COLOR_LOW, so section 05 reads as one
+# figure. Everything outside the map uses the blue/red pair below.
+MAP_COLOR_HIGH = "#F26419"   # orange - operational, on the map
+MAP_COLOR_LOW = "#6A4C93"    # purple - alternative, on the map
+
 # ==============================
 # Layout sizing (used by Plotly figures only; page layout is in CSS)
 # ==============================
-LEFT_COL_W = 300
-ROC_W, ROC_H = 1000, 600
+# The lab columns are fractional (1fr / 2fr in CSS), so the figures take their
+# width from the column and only their height is pinned here.
+ROC_H = 600
 
 # ==============================
 # Model constants
@@ -264,8 +277,8 @@ def make_roc_fig(z_idx, trace_points=None):
     sol = solution_pair(G_z, B_z)
     if sol["exists"]:
         for key, color, label in (
-            ("high", COLOR_HIGH, "operational solution"),
-            ("low", COLOR_LOW, "alternative solution"),
+            ("high", MAP_COLOR_HIGH, "operational solution"),
+            ("low", MAP_COLOR_LOW, "alternative solution"),
         ):
             if sol[key] is None:
                 continue
@@ -320,13 +333,14 @@ def make_roc_fig(z_idx, trace_points=None):
         **PLOT_LAYOUT_DEFAULTS,
         xaxis_title="V angle  [deg]",
         yaxis_title="V magnitude  [pu]",
-        margin=dict(l=60, r=90, t=20, b=50),
+        margin=dict(l=60, r=104, t=14, b=96),
         legend=dict(
             orientation="h",
-            yanchor="bottom", y=1.02,
-            xanchor="right", x=1.0,
+            yanchor="top", y=-0.135,
+            xanchor="center", x=0.5,
             bgcolor="rgba(0,0,0,0)",
-            font=dict(size=12),
+            font=dict(size=11.5),
+            itemsizing="constant",
         ),
         hoverlabel=dict(
             bgcolor="white", bordercolor=INK_SOFT,
@@ -334,7 +348,7 @@ def make_roc_fig(z_idx, trace_points=None):
                       size=12, color=INK),
         ),
         uirevision="keep",
-        autosize=False, width=ROC_W, height=ROC_H,
+        autosize=True, height=ROC_H,
     )
     fig.update_xaxes(
         range=[float(np.min(Va_deg)), float(np.max(Va_deg))],
@@ -419,7 +433,7 @@ def make_oneline_figure(Vm, Va, G, B):
     ))
 
     fig.add_annotation(
-        x=0.5, y=0.85, xref="paper", yref="paper",
+        x=0.5, y=0.80, xref="paper", yref="paper",
         text=(
             f"<span style='font-family:JetBrains Mono,monospace;"
             f"color:#1c1c1c'>P = {flows['P12']:+.3f}  ·  "
@@ -432,17 +446,17 @@ def make_oneline_figure(Vm, Va, G, B):
 
     fig.update_layout(
         **PLOT_LAYOUT_DEFAULTS,
-        autosize=False, width=LEFT_COL_W, height=280,
+        autosize=True, height=186,
         xaxis=dict(visible=False, range=[0, 1], fixedrange=True),
-        yaxis=dict(visible=False, range=[-0.5, 0.5], fixedrange=True),
+        yaxis=dict(visible=False, range=[-0.42, 0.58], fixedrange=True),
         margin=dict(l=10, r=10, t=10, b=10),
         showlegend=False,
     )
     return fig
 
 
-COLOR_HIGH = "#F26419"    # operational, high-voltage solution
-COLOR_LOW = "#6A4C93"     # alternative, low-voltage solution
+COLOR_HIGH = "#1F77B4"    # blue - operational, high-voltage solution
+COLOR_LOW = "#C62828"     # red  - alternative, low-voltage solution
 
 
 def make_phasor_figure(Z):
@@ -688,7 +702,7 @@ def make_diag_figure(store):
         fig.update_layout(
             **PLOT_LAYOUT_DEFAULTS,
             margin=dict(l=20, r=20, t=20, b=20),
-            height=220, hovermode=False,
+            height=132, hovermode=False,
         )
         return fig
 
@@ -726,7 +740,7 @@ def make_diag_figure(store):
 
     fig.add_trace(_trace(log_mis, "log₁₀ ‖ΔP, ΔQ‖", ACCENT), row=1, col=1)
     fig.add_trace(_trace(stepN, "‖ΔVₘ, ΔVₐ‖", ACCENT_WARM), row=2, col=1)
-    fig.add_trace(_trace(log_cond, "log₁₀ cond(J)", "#6A4C93"), row=3, col=1)
+    fig.add_trace(_trace(log_cond, "log₁₀ cond(J)", ACCENT_MUTED), row=3, col=1)
 
     axis_kwargs = dict(
         gridcolor=GRID_SOFT, gridwidth=0.5,
@@ -786,6 +800,7 @@ The unknowns are the voltage magnitude $V_2$ and angle $\theta_2$ at bus 2,
 tied to $P$ and $Q$ by two nonlinear equations:
 
 $$P = V_2\,(G\cos\theta_2 + B\sin\theta_2) - V_2^2\,G$$
+
 $$Q = V_2\,(G\sin\theta_2 - B\cos\theta_2) + V_2^2\,B$$
 
 Two equations, two unknowns. It looks like it should have one answer.
@@ -988,12 +1003,12 @@ def z_slider(slider_id, default=2):
     """Impedance ladder shared by the closed-form tutorial sections."""
     return dcc.Slider(
         id=slider_id,
+        allow_direct_input=False,
         min=0, max=len(Z_TUTORIAL) - 1, step=1, value=default,
         marks={
             0: {"label": "strong line"},
             len(Z_TUTORIAL) - 1: {"label": "weak line"},
         },
-        tooltip={"placement": "bottom", "always_visible": False},
     )
 
 
@@ -1090,11 +1105,11 @@ def build_nose_section():
                                      className="slider-label"),
                             dcc.Slider(
                                 id="nose-lambda-slider",
+                                allow_direct_input=False,
                                 min=0.05, max=1.0, step=0.01, value=1.0,
                                 marks={0.05: {"label": "light"},
                                        1.0: {"label": "specified"}},
-                                tooltip={"placement": "bottom",
-                                         "always_visible": True},
+                                tooltip=None,
                             ),
                         ],
                         className="nose-control",
@@ -1182,8 +1197,8 @@ def build_magnet_section():
                         "It will roll downhill toward whichever magnet pulls "
                         "harder. The colored regions show the basin of "
                         "attraction of each magnet. Every starting point "
-                        "in the orange region rolls to A, every starting "
-                        "point in purple rolls to B.",
+                        "in the blue region rolls to A, every starting "
+                        "point in red rolls to B.",
                         className="toy-caption",
                     ),
 
@@ -1217,16 +1232,9 @@ def build_magnet_section():
                                     ),
                                     dcc.Slider(
                                         id="magnet-a-strength",
+                                        allow_direct_input=False,
                                         min=0.2, max=2.0, step=0.05, value=1.0,
-                                        marks={
-                                            0.2: "0.2",
-                                            1.0: "1.0",
-                                            2.0: "2.0",
-                                        },
-                                        tooltip={
-                                            "placement": "bottom",
-                                            "always_visible": False,
-                                        },
+                                        marks={},   # see .toy-slider rules in style.css
                                     ),
                                 ],
                                 className="toy-slider toy-slider--a",
@@ -1239,16 +1247,9 @@ def build_magnet_section():
                                     ),
                                     dcc.Slider(
                                         id="magnet-b-strength",
+                                        allow_direct_input=False,
                                         min=0.2, max=2.0, step=0.05, value=1.0,
-                                        marks={
-                                            0.2: "0.2",
-                                            1.0: "1.0",
-                                            2.0: "2.0",
-                                        },
-                                        tooltip={
-                                            "placement": "bottom",
-                                            "always_visible": False,
-                                        },
+                                        marks={},   # see .toy-slider rules in style.css
                                     ),
                                 ],
                                 className="toy-slider toy-slider--b",
@@ -1264,7 +1265,7 @@ def build_magnet_section():
                             html.Div(
                                 dcc.Markdown(
                                     """
-- Try **clicking near the boundary** between orange and purple. Tiny
+- Try **clicking near the boundary** between blue and red. Tiny
   changes in starting position send the ball to completely different
   magnets. That is exactly what happens to Newton–Raphson near a basin
   boundary in the real problem.
@@ -1325,14 +1326,15 @@ def build_lab_section():
                     html.Div("Line impedance", className="slider-label"),
                     dcc.Slider(
                         id="z-slider",
+                        allow_direct_input=False,
                         min=0, max=len(Z_list) - 1, step=1, value=0,
                         marks={
                             0: {"label": "low |Z|"},
                             len(Z_list) - 1: {"label": "high |Z|"},
                         },
-                        tooltip={"placement": "bottom",
-                                 "always_visible": True},
+                        tooltip=None,
                     ),
+                    html.Div(id="roc-z-readout", className="z-readout"),
                 ],
                 className="slider-card",
             ),
@@ -1390,7 +1392,7 @@ def build_lab_section():
                                     id="roc-graph",
                                     config={
                                         "displaylogo": False,
-                                        "responsive": False,
+                                        "responsive": True,
                                         "modeBarButtonsToRemove": [
                                             "zoom2d", "lasso2d",
                                             "select2d", "autoScale2d",
@@ -1407,7 +1409,7 @@ def build_lab_section():
                                 dcc.Graph(
                                     id="diag-graph",
                                     config={"displaylogo": False,
-                                            "responsive": False},
+                                            "responsive": True},
                                 ),
                                 className="plot-wrap mt-3",
                             ),
@@ -1647,6 +1649,30 @@ def update_diag_graph(store):
 
 
 @app.callback(
+    Output("roc-z-readout", "children"),
+    Input("z-slider", "value"),
+)
+def update_roc_z_readout(z_idx):
+    """Section 05: name the impedance the slider is currently on.
+
+    `Z_list` from the .npz holds many positions and the slider only carries
+    "low |Z|" / "high |Z|" marks, so without this there is no way to tell
+    which line the map is showing.
+    """
+    z_idx = int(z_idx)
+    Z = Z_list[z_idx]
+    _, B = admittance(Z)
+    # Only the reactance varies across the shipped grid, and G rounds to zero
+    # at this R, so |Z| would restate X and G would read as +0.0000. R is
+    # still shown rather than assumed constant, in case the grid is regenerated.
+    return (
+        f"{z_idx + 1} / {len(Z_list)}   ·   "
+        f"Z = {Z.real:.1e} + j{Z.imag:.4f} pu   ·   "
+        f"B = {B:+.3f}"
+    )
+
+
+@app.callback(
     Output("phasor-graph", "figure"),
     Output("solution-table", "children"),
     Output("tut-z-readout", "children"),
@@ -1730,11 +1756,26 @@ app.clientside_callback(
     function(step) {
         if (!step) { return ''; }
         var el = document.getElementById('section-' + step);
-        if (el && el.scrollIntoView) {
-            setTimeout(function() {
-                el.scrollIntoView({behavior: 'smooth', block: 'start'});
-            }, 80);
-        }
+        if (!el || !el.scrollIntoView) { return ''; }
+
+        var reduce = window.matchMedia &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        // The section is revealed by a display:none -> block swap, so at this
+        // moment its Plotly graphs have not been sized yet and the document
+        // height is still about to change. Scrolling now aims at a target
+        // that then moves, which is what made the transition feel jumpy.
+        // Two frames plus a short settle lets layout finish first.
+        requestAnimationFrame(function() {
+            requestAnimationFrame(function() {
+                setTimeout(function() {
+                    el.scrollIntoView({
+                        behavior: reduce ? 'auto' : 'smooth',
+                        block: 'start'
+                    });
+                }, 220);
+            });
+        });
         return '';
     }
     """,

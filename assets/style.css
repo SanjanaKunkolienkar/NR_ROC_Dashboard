@@ -27,10 +27,25 @@
   --ink-3:       var(--ink-muted);
   --bg-alt:      var(--bg-soft);
 
-  /* Accent: deep aubergine pulled from the colorscale */
-  --accent:        #4B0082;
-  --accent-warm:   #F26419;
-  --accent-soft:   #f3eef7;
+  /* Accent: navy, pulled from the blue end of the plot colorscale */
+  --accent:        #1F4E79;
+  --accent-hover:  #163C5E;
+  --accent-warm:   #E07B39;
+  --accent-soft:   #eaf0f6;
+
+  /* Solution colours, kept in step with COLOR_HIGH / COLOR_LOW in Python.
+     Used by sections 02-04. */
+  --sol-high:      #1F77B4;   /* operational, high voltage */
+  --sol-low:       #C62828;   /* alternative, low voltage  */
+
+  /* Section 05's convergence map keeps its original palette, so anything
+     labelling a map result uses these instead. Matches MAP_COLOR_* in app.py. */
+  --map-high:      #F26419;   /* operational, on the map */
+  --map-low:       #6A4C93;   /* alternative, on the map */
+
+  /* Slider chrome. Separate from --accent so buttons and sliders can differ,
+     and from --sol-high so the plots' meaning does not leak into the UI. */
+  --slider:        #1F77B4;
 
   /* Typography */
   --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
@@ -56,8 +71,6 @@
   --shadow-lg:  0 12px 32px rgba(28, 28, 28, 0.08);
 
   /* Layout */
-  --col-left:   300px;
-  --col-roc:    1000px;
   --page-max:   1400px;
   --reading-w:  720px;  /* article-style narrow column for prose */
 }
@@ -89,7 +102,7 @@ body {
   min-height: 100vh;
   /* subtle paper texture via radial gradients */
   background-image:
-    radial-gradient(circle at 20% 10%, rgba(75, 0, 130, 0.015), transparent 50%),
+    radial-gradient(circle at 20% 10%, rgba(31, 78, 121, 0.015), transparent 50%),
     radial-gradient(circle at 80% 80%, rgba(242, 100, 25, 0.015), transparent 50%);
 }
 
@@ -102,7 +115,7 @@ body {
 
 /* -- Header ---------------------------------------------------------------- */
 .header {
-  padding: var(--s-7) var(--s-6) var(--s-5) var(--s-6);
+  padding: var(--s-7) var(--s-6) var(--s-4) var(--s-6);
   border-bottom: 1px solid var(--rule);
   position: relative;
 }
@@ -146,6 +159,12 @@ body {
 
 .section:last-of-type {
   border-bottom: none;
+}
+
+/* The header already sets off the title with its own padding and rule, so the
+   first section does not need a second helping of top padding under it. */
+#section-1 {
+  padding-top: var(--s-3);
 }
 
 .section-label {
@@ -313,8 +332,8 @@ body {
 }
 
 .btn--primary:hover {
-  background: #3a0066;
-  border-color: #3a0066;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
   color: white;
 }
 
@@ -413,66 +432,65 @@ details.collapsible > .details-body {
   margin-bottom: var(--s-3);
 }
 
-/* Override Dash slider colors via class targeting */
-.slider-card .rc-slider-track {
-  background-color: var(--accent);
+/* Slider colours.
+   Dash 4 replaced the implementation behind dcc.Slider, so the .rc-slider-*
+   selectors this file used to carry matched nothing at all and every slider
+   simply showed Dash's own purple. The live classes are
+   .dash-slider-{root,track,range,thumb,mark}, all tinted from one design
+   token whose default is #7f4bc4.
+
+   Setting that token beats writing rules against those classes: custom
+   properties inherit, so a wrapper element can retint a single slider, and
+   there is no specificity race with Dash's stylesheet, which is injected at
+   runtime and would otherwise win any tie. */
+:root {
+  --Dash-Fill-Interactive-Strong: var(--slider);
 }
 
-.slider-card .rc-slider-handle {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-.slider-card .rc-slider-handle:hover,
-.slider-card .rc-slider-handle:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 5px rgba(75, 0, 130, 0.15);
-}
-
-.slider-card .rc-slider-rail {
+/* Unfilled part of the track: follow the page's rule colour, not Dash's gray.
+   Scoped through .dash-slider-root purely to outrank Dash's own rule. */
+.dash-slider-root .dash-slider-track {
   background-color: var(--rule);
 }
 
-.slider-card .rc-slider-mark-text {
+.dash-slider-root .dash-slider-mark {
   color: var(--ink-muted);
   font-family: var(--font-body);
   font-size: 0.78rem;
 }
 
-.slider-card .rc-slider-tooltip-inner {
-  background: var(--ink);
-  color: white;
-  font-family: var(--font-mono);
-  border-radius: 4px;
-  padding: 4px 8px;
-  font-size: 0.8rem;
-}
-
 /* -- Two-column interactive layout ----------------------------------------- */
 .lab {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 2fr;
   gap: var(--s-4);
-  align-items: flex-start;
-  flex-wrap: wrap;
+  align-items: start;
 }
 
 .lab__left {
-  width: var(--col-left);
-  flex-shrink: 0;
+  /* Width comes from the grid's 1fr track. min-width:0 stops the Plotly div
+     inside from forcing the track wider than its share. */
+  min-width: 0;
+  /* The map column is several times taller, which left the one-line card
+     stranded above a tall void. Sticky keeps it beside whatever part of the
+     map is on screen, which is also where it is useful. */
+  position: sticky;
+  top: var(--s-4);
 }
 
 .lab__right {
-  flex: 1;
   min-width: 0;
 }
 
 @media (max-width: 1100px) {
   .lab {
-    flex-direction: column;
+    grid-template-columns: 1fr;
   }
 
+  /* Stacked, there is nothing to sit alongside, so sticky would just pin the
+     card over the map as you scroll past it. */
   .lab__left {
-    width: 100%;
+    position: static;
   }
 }
 
@@ -532,19 +550,33 @@ details.collapsible > .details-body {
   line-height: 1.5;
 }
 
-/* -- Section reveal animation ---------------------------------------------- */
+/* -- Section reveal animation ----------------------------------------------
+   A revealed section goes display:none -> block, which restarts this
+   animation. `both` holds the opening frame so nothing flashes at full
+   opacity before the animation starts. The easing is decelerating, so the
+   section settles rather than arriving abruptly.
+   -------------------------------------------------------------------------- */
 .section {
-  animation: fade-up 0.45s ease-out;
+  animation: fade-up 0.55s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  /* Keeps the smooth scroll from jamming the heading against the viewport
+     edge, which read as a jump even though the scroll itself was animated. */
+  scroll-margin-top: var(--s-5);
 }
 
 @keyframes fade-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section {
+    animation: none;
   }
 }
 
@@ -589,7 +621,6 @@ details.collapsible > .details-body {
   color: var(--ink);
 }
 
-CSS_TO_ADD = """
 /* -- Magnet toy ------------------------------------------------------------ */
 .toy-title {
   font-size: 17px;
@@ -640,19 +671,28 @@ CSS_TO_ADD = """
   margin-bottom: var(--s-3);
 }
 
-/* Match each slider's accent color to its magnet */
-.toy-slider--a .rc-slider-track,
-.toy-slider--a .rc-slider-handle {
-  background-color: #F26419;
-  border-color: #F26419;
+/* Dash 4 draws an auto-generated numeric scale beneath a slider whenever its
+   `marks` prop is falsy or empty -- marks=False, marks={} and marks=[] all
+   still render it, verified against the rendered page -- so there is no prop
+   that turns it off. The magnet sliders suppress it here instead, and reclaim
+   the bottom padding Dash reserves for it. */
+.toy-slider .dash-slider-mark {
+  display: none;
 }
 
-.toy-slider--b .rc-slider-track,
-.toy-slider--b .rc-slider-handle {
-  background-color: #6A4C93;
-  border-color: #6A4C93;
+.toy-slider .dash-slider-root.has-marks {
+  padding-bottom: 6px;
 }
-"""
+
+/* Match each slider to its magnet. The token inherits, so scoping it to the
+   wrapper retints just that slider's range, thumb and focus ring together. */
+.toy-slider--a {
+  --Dash-Fill-Interactive-Strong: var(--sol-high);
+}
+
+.toy-slider--b {
+  --Dash-Fill-Interactive-Strong: var(--sol-low);
+}
 
 /* ==========================================================================
    Alternate-solutions tutorial
@@ -727,12 +767,12 @@ CSS_TO_ADD = """
 /* Column tint ties each solution to its color everywhere else on the page */
 .solution-table .col-high {
   color: var(--ink);
-  background: rgba(242, 100, 25, 0.05);
+  background: rgba(31, 119, 180, 0.06);
 }
 
 .solution-table .col-low {
   color: var(--ink);
-  background: rgba(106, 76, 147, 0.06);
+  background: rgba(198, 40, 40, 0.06);
 }
 
 .solution-table thead .col-high,
@@ -804,13 +844,13 @@ CSS_TO_ADD = """
 }
 
 .verdict--high {
-  border-left-color: #F26419;
+  border-left-color: var(--map-high);
   background: rgba(242, 100, 25, 0.06);
   color: var(--ink);
 }
 
 .verdict--low {
-  border-left-color: #6A4C93;
+  border-left-color: var(--map-low);
   background: rgba(106, 76, 147, 0.07);
   color: var(--ink);
 }

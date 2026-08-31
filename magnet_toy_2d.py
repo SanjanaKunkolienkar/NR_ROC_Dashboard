@@ -8,7 +8,9 @@ the student clicks anywhere to drop a ball and watch it roll downhill
 
 This module exposes:
 
-    BASIN_COLORS              -- (orange, purple) palette, matched to the ROC
+    BASIN_COLORS              -- (blue, red) palette. Deliberately no longer
+                                 matched to the ROC map, which kept its
+                                 original purple/orange scale
     MAGNET_A, MAGNET_B        -- locations of the two magnets
     GRID_X, GRID_Y            -- coordinate ranges
     compute_basins(strength_a, strength_b) -> 2D ndarray of {-1, +1}
@@ -26,18 +28,18 @@ import plotly.graph_objects as go
 
 
 # ----- Geometry constants ---------------------------------------------------
-MAGNET_A = np.array([-1.2, 0.0])   # left magnet (orange, "operational")
-MAGNET_B = np.array([+1.2, 0.0])   # right magnet (purple, "alternative")
+MAGNET_A = np.array([-1.2, 0.0])   # left magnet (blue, "operational")
+MAGNET_B = np.array([+1.2, 0.0])   # right magnet (red, "alternative")
 
 X_MIN, X_MAX = -3.0, 3.0
 Y_MIN, Y_MAX = -2.0, 2.0
 GRID_RES = 161                      # heatmap resolution
 
 # ----- Palette - matched to the ROC colorscale -----------------------------
-COLOR_A = "#F26419"   # orange  (operational basin)
-COLOR_A_SOFT = "#FBD9C0"
-COLOR_B = "#6A4C93"   # purple  (alternative basin)
-COLOR_B_SOFT = "#D9CDE6"
+COLOR_A = "#1F77B4"   # blue  (operational basin)
+COLOR_A_SOFT = "#D6E6F2"
+COLOR_B = "#C62828"   # red   (alternative basin)
+COLOR_B_SOFT = "#F7DCDA"
 
 # Two-stop colorscale gives a clean basin boundary, no gradient bleed
 BASIN_COLORSCALE = [
