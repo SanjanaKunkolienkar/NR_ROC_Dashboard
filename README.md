@@ -1,4 +1,4 @@
-# The power flow has two answers
+# The power flow has more than one solution
 
 An interactive tutorial on **alternate power-flow solutions**, built on a
 two-bus system small enough to solve by hand.

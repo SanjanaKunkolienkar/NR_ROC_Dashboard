@@ -981,7 +981,7 @@ def md(text):
 def build_header():
     return html.Header(
         [
-            html.H1("The power flow has two answers"),
+            html.H1("The power flow has more than one solution"),
         ],
         className="header",
     )
@@ -1429,7 +1429,7 @@ def build_lab_section():
 # App
 # ==============================
 app = dash.Dash(__name__)
-app.title = "The power flow has two answers"
+app.title = "The power flow has more than one solution"
 
 app.layout = html.Div(
     [
