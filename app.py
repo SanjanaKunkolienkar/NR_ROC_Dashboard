@@ -1587,7 +1587,7 @@ def build_roc_and_trace(z_idx, clickData, _clear):
             f"Initial guess  →  Vm = {Vm0:.4f},  Va = {wrap_deg(va_deg_click):.2f}°",
             f"Convergence    →  {'SUCCESS' if success else 'FAIL'}",
             f"Solution found →  {which or ('none matched' if success else 'n/a')}",
-            f"Iterations     →  {len(trace_points)}",
+            f"Iterations     →  {len(trace_points) - 1}",
             "",
             "  step       Vm           Va°",
             "  ────  ───────────  ───────────",

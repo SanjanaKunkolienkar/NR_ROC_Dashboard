@@ -716,7 +716,7 @@ function runFromClick(vm0, vaDeg) {
     'Initial guess  →  Vm = ' + vm0.toFixed(4) + ',  Va = ' + wrapDeg(vaDeg).toFixed(2) + '°',
     'Convergence    →  ' + (out.ok ? 'SUCCESS' : 'FAIL'),
     'Solution found →  ' + (which || (out.ok ? 'none matched' : 'n/a')),
-    'Iterations     →  ' + out.trace.length,
+    'Iterations     →  ' + iters,
     '',
     '  step       Vm           Va°',
     '  ────  ───────────  ───────────'
