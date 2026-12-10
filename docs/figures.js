@@ -349,7 +349,13 @@ function magnetToyFigure(sa, sb, traj, target) {
   var basins = PF.computeBasins(sa, sb);
   var data = [{
     type: 'heatmap', x: basins.xs, y: basins.ys, z: basins.z,
-    showscale: false, hoverinfo: 'skip', zmin: -1, zmax: 1,
+    showscale: false, zmin: -1, zmax: 1,
+    // Must NOT be hoverinfo:'skip'. The heatmap is the only trace covering the
+    // table, and 'skip' takes a trace out of hover *and click* detection, so a
+    // real mouse click emitted no plotly_click and the ball never dropped.
+    // magnet_toy_2d.py carries this hovertemplate; keep the two in step.
+    hovertemplate: "<span style='font-size:11px'>click here to drop a ball at" +
+      "<br>(x = %{x:.2f}, y = %{y:.2f})</span><extra></extra>",
     colorscale: [
       [0.0, PF.COLOR_B_SOFT], [0.5, PF.COLOR_B_SOFT],
       [0.5, PF.COLOR_A_SOFT], [1.0, PF.COLOR_A_SOFT]
